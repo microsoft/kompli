@@ -610,6 +610,15 @@ Result<Plan> ParsePlanFile(const string& path, OsConfigLogHandle logHandle)
         }
     }
 
+    return ParsePlanString(content, logHandle);
+}
+
+Result<Plan> ParsePlanString(const string& content, OsConfigLogHandle)
+{
+    if (content.size() > kMaxPlanInputBytes)
+    {
+        return Error("Plan file exceeds the maximum size of " + std::to_string(kMaxPlanInputBytes) + " bytes", EFBIG);
+    }
     if (string::npos != content.find('\0'))
     {
         return Error("Plan file contains a raw NUL byte", EINVAL);
@@ -911,7 +920,7 @@ Optional<Error> CheckUniqueBenchmarkFiles(const std::vector<string>& benchmarkFi
     return {};
 }
 
-Optional<Error> ValidatePlanForRun(const Plan& plan, const std::vector<BenchmarkDefinition::BenchmarkDocument>& documents, const DistributionInfo& distributionInfo)
+static Optional<Error> ValidatePlan(const Plan& plan, const std::vector<BenchmarkDefinition::BenchmarkDocument>& documents, const DistributionInfo* distributionInfo)
 {
     if (plan.benchmarks.size() != documents.size())
     {
@@ -922,7 +931,7 @@ Optional<Error> ValidatePlanForRun(const Plan& plan, const std::vector<Benchmark
     {
         const auto& benchmark = plan.benchmarks[b];
         const auto& document = documents[b];
-        if (!document.benchmarkInfo.Match(distributionInfo))
+        if (distributionInfo && !document.benchmarkInfo.Match(*distributionInfo))
         {
             return Error("Benchmark '" + benchmark.file + "' is not applicable for the current distribution", EINVAL);
         }
@@ -963,6 +972,16 @@ Optional<Error> ValidatePlanForRun(const Plan& plan, const std::vector<Benchmark
         }
     }
     return {};
+}
+
+Optional<Error> ValidatePlanContent(const Plan& plan, const std::vector<BenchmarkDefinition::BenchmarkDocument>& documents)
+{
+    return ValidatePlan(plan, documents, nullptr);
+}
+
+Optional<Error> ValidatePlanForRun(const Plan& plan, const std::vector<BenchmarkDefinition::BenchmarkDocument>& documents, const DistributionInfo& distributionInfo)
+{
+    return ValidatePlan(plan, documents, &distributionInfo);
 }
 
 Optional<Error> CheckUniqueBenchmarkIdentities(const std::vector<std::pair<string, BenchmarkInfo>>& benchmarks)

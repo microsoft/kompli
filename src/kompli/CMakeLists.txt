@@ -11,6 +11,12 @@ endif()
 SET(CMAKE_CONFIGURATION_TYPES ${CMAKE_BUILD_TYPE} CACHE STRING "" FORCE)
 
 project(kompli)
+add_library(kompli-runner STATIC Plan.cpp BenchmarkFormatter.cpp Runner.cpp)
+target_include_directories(kompli-runner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${MODULES_INC_DIR})
+target_link_libraries(kompli-runner PUBLIC benchmarkio kompli-engine logging commonutils parsonlib)
+if(NOT BUILD_KOMPLI_CLI)
+    return()
+endif()
 set(target_name kompli)
 set(lib_name kompli-cli-lib)
 
@@ -22,10 +28,8 @@ set(lib_name kompli-cli-lib)
 # presentation code.
 set(LIB_SOURCES
     CliOptions.cpp
-    BenchmarkFormatter.cpp
     JUnitRenderer.cpp
     TextRenderers.cpp
-    Plan.cpp
 )
 
 add_library(${lib_name} STATIC ${LIB_SOURCES})
@@ -37,6 +41,7 @@ target_include_directories(${lib_name} PUBLIC
     )
 
 target_link_libraries(${lib_name} PUBLIC
+    kompli-runner
     logging
     commonutils
     parsonlib
@@ -47,7 +52,7 @@ target_link_libraries(${lib_name} PRIVATE pugixml::pugixml)
 
 add_executable(${target_name} Main.cpp)
 
-target_link_libraries(${target_name}
+target_link_libraries(${target_name} PRIVATE
     ${CMAKE_DL_LIBS}
     ${lib_name}
     )

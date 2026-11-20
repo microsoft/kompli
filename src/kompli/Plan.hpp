@@ -85,6 +85,7 @@ Result<std::string> GeneratePlan(const std::vector<std::string>& benchmarkFiles,
 // Parses a plan file from disk, applying the same input-hardening posture as
 // benchmark-definition files (this is root-run input too).
 Result<Plan> ParsePlanFile(const std::string& path, OsConfigLogHandle logHandle);
+Result<Plan> ParsePlanString(const std::string& content, OsConfigLogHandle logHandle);
 
 // Returns `procedureJson` (a Resource::procedure, i.e. a rule's serialized
 // payload) with its top-level "parameters" object's entries overridden from
@@ -109,6 +110,8 @@ Optional<Error> CheckUniqueBenchmarkFiles(const std::vector<std::string>& benchm
 // inapplicable or malformed. Each plan rule must exist in its definition, and
 // every supplied parameter must be declared and satisfy its validationRegex.
 Optional<Error> ValidatePlanForRun(const Plan& plan, const std::vector<BenchmarkDefinition::BenchmarkDocument>& documents, const DistributionInfo& distributionInfo);
+// Same content and parameter checks, without requiring the submission host to match.
+Optional<Error> ValidatePlanContent(const Plan& plan, const std::vector<BenchmarkDefinition::BenchmarkDocument>& documents);
 
 // Checks that no two entries share the same (framework, distribution,
 // distributionVersion, benchmarkVersion) identity - the file-level prefix
