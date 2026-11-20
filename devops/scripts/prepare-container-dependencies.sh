@@ -50,6 +50,8 @@ install_arguments=(
     --x-manifest-root="$manifest_root"
     --x-install-root="$install_root"
 )
+# Warm the RPC feature as well: runtime build containers block origin downloads.
+install_arguments+=(--x-feature=daemon-rpc)
 VCPKG_FORCE_SYSTEM_BINARIES=1 "$KOMPLI_VCPKG_ROOT/vcpkg" install "${install_arguments[@]}"
 
 bash "$(dirname "${BASH_SOURCE[0]}")/install-container-cmake" \

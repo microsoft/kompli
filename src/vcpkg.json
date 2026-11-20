@@ -33,6 +33,12 @@
       "version>=": "1.16"
     }
   ],
+  "features": {
+    "daemon-rpc": {
+      "description": "Authenticated gRPC transport for komplid and kompli daemon",
+      "dependencies": ["grpc", "protobuf"]
+    }
+  },
   "overrides": [
     {
       "name": "gtest",

@@ -1,0 +1,76 @@
+syntax = "proto3";
+package kompli.v1;
+
+service Kompli {
+  rpc BenchmarkPut(BenchmarkPutRequest) returns (BenchmarkPutResponse);
+  rpc BenchmarkList(BenchmarkListRequest) returns (BenchmarkListResponse);
+  rpc BenchmarkUpdate(BenchmarkUpdateRequest) returns (BenchmarkUpdateResponse);
+  rpc PlanGetDefault(PlanGetDefaultRequest) returns (PlanGetDefaultResponse);
+  rpc PlanPut(PlanPutRequest) returns (PlanPutResponse);
+  rpc PlanList(PlanListRequest) returns (PlanListResponse);
+  rpc PlanExecute(PlanExecuteRequest) returns (PlanExecuteResponse);
+  rpc ResultGet(ResultGetRequest) returns (ResultGetResponse);
+}
+message BenchmarkSummary {
+  string uuid = 1;
+  string name = 2;
+  string version = 3;
+  string benchmark_version = 4;
+  string sha256 = 5;
+  string source = 6;
+}
+message PlanRecord {
+  string uuid = 1;
+  bytes plan_json = 2;
+  string created_at = 3;
+  string created_by = 4;
+}
+message RuleRef { string benchmark_uuid = 1; string id = 2; }
+message Progress {
+  uint64 total_rules = 1;
+  uint64 finished_rules = 2;
+  uint64 skipped_rules = 3;
+  RuleRef current_rule = 4;
+}
+enum State {
+  STATE_UNSPECIFIED = 0;
+  QUEUED = 1;
+  RUNNING = 2;
+  SUCCEEDED = 3;
+  FAILED = 4;
+  INTERRUPTED = 5;
+}
+message Error { string category = 1; string message = 2; RuleRef failed_rule = 3; }
+message ExecutionResult {
+  string uuid = 1;
+  string plan_uuid = 2;
+  State state = 3;
+  string submitted_at = 4;
+  string started_at = 5;
+  string finished_at = 6;
+  Progress progress = 7;
+  repeated BenchmarkSummary benchmarks = 8;
+  bytes report_json = 9;
+  Error error = 10;
+  string principal = 11;
+  bytes plan_json = 12;
+  string daemon_version = 13;
+  string engine_version = 14;
+  bytes incomplete_evidence_json = 15;
+}
+message BenchmarkPutRequest { bytes benchmark_json = 1; }
+message BenchmarkPutResponse { string uuid = 1; }
+message BenchmarkListRequest {}
+message BenchmarkListResponse { repeated BenchmarkSummary benchmarks = 1; }
+message BenchmarkUpdateRequest { string uuid = 1; bytes benchmark_json = 2; }
+message BenchmarkUpdateResponse { BenchmarkSummary benchmark = 1; }
+message PlanGetDefaultRequest { string benchmark_uuid = 1; }
+message PlanGetDefaultResponse { bytes plan_json = 1; }
+message PlanPutRequest { bytes plan_json = 1; }
+message PlanPutResponse { string uuid = 1; }
+message PlanListRequest {}
+message PlanListResponse { repeated PlanRecord plans = 1; }
+message PlanExecuteRequest { string plan_uuid = 1; }
+message PlanExecuteResponse { string result_uuid = 1; }
+message ResultGetRequest { string result_uuid = 1; }
+message ResultGetResponse { ExecutionResult result = 1; }

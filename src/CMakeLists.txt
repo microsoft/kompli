@@ -20,6 +20,13 @@ endif()
 set(VCPKG_TOOLCHAIN_FILE_PATH "${VCPKG_ROOT_DIR}/scripts/buildsystems/vcpkg.cmake")
 set(VCPKG_EXECUTABLE_PATH "${VCPKG_ROOT_DIR}/vcpkg")
 
+option(BUILD_KOMPLID "Build the standalone gRPC service" OFF)
+option(BUILD_KOMPLI_DAEMON_CLIENT "Include gRPC daemon commands in kompli" ${BUILD_KOMPLID})
+if(BUILD_KOMPLID OR BUILD_KOMPLI_DAEMON_CLIENT)
+    list(APPEND VCPKG_MANIFEST_FEATURES daemon-rpc)
+    set(KOMPLI_VCPKG_FEATURE_ARG "--x-feature=daemon-rpc")
+endif()
+
 if(DEFINED VCPKG_ROOT AND DEFINED CMAKE_TOOLCHAIN_FILE
     AND "${CMAKE_TOOLCHAIN_FILE}" STREQUAL "${VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake"
     AND NOT "${VCPKG_ROOT}" STREQUAL "${VCPKG_ROOT_DIR}")
@@ -120,6 +127,8 @@ set(RUN_VCPKG_INSTALL OFF)
 
 if (NOT EXISTS "${VCPKG_STATUS_FILE}")
     set(RUN_VCPKG_INSTALL ON)
+elseif(KOMPLI_VCPKG_FEATURE_ARG)
+    set(RUN_VCPKG_INSTALL ON)
 elseif (EXISTS "${VCPKG_MANIFEST_FILE}" AND "${VCPKG_MANIFEST_FILE}" IS_NEWER_THAN "${VCPKG_STATUS_FILE}")
     set(RUN_VCPKG_INSTALL ON)
 elseif (EXISTS "${VCPKG_CONFIGURATION_FILE}" AND "${VCPKG_CONFIGURATION_FILE}" IS_NEWER_THAN "${VCPKG_STATUS_FILE}")
@@ -129,7 +138,7 @@ endif()
 if (RUN_VCPKG_INSTALL)
     message(STATUS "Running vcpkg install (first run or manifest changed).")
     execute_process(
-        COMMAND ${VCPKG_EXECUTABLE_PATH} install "--x-install-root=${VCPKG_INSTALLED_DIR}"
+        COMMAND ${VCPKG_EXECUTABLE_PATH} install "--x-install-root=${VCPKG_INSTALLED_DIR}" ${KOMPLI_VCPKG_FEATURE_ARG}
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
         RESULT_VARIABLE VCPKG_INSTALL_RESULT
     )
