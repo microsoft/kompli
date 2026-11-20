@@ -1,6 +1,10 @@
 kompli - North Star Architecture
 ========================================
 
+For the proposed standalone daemon, gRPC API, storage, authorization, and
+compatibility boundaries, see the [komplid design draft](komplid-design.md).
+That document is a proposal for review, not a description of shipped behavior.
+
 # 1. Introduction
 
 kompli combines a shared [kompli core](glossary.md#engine), a local

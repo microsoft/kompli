@@ -7,6 +7,12 @@ the different result forms.
 
 ## 1. Command overview
 
+When built with `BUILD_KOMPLID=ON` or `BUILD_KOMPLI_DAEMON_CLIENT=ON`,
+`kompli daemon --help` lists the separate gRPC commands. Existing commands
+below still execute locally. The `daemon-rpc` feature in the project's vcpkg
+manifest installs gRPC, protobuf and the code generators only for RPC builds.
+See the [service design](komplid-design.md) and [daemon configuration](../src/komplid/komplid.conf).
+
 | Command | Description |
 |---|---|
 | `kompli render [file]` | Render a canonical result JSON (from `plan`+`run`) into a presentation format. |
