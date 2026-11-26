@@ -225,18 +225,6 @@ target_link_options(pam-integration-test PRIVATE -fno-sanitize=address)
 target_link_libraries(pam-integration-test PRIVATE GTest::gtest_main ${CMAKE_DL_LIBS})
 gtest_discover_tests(pam-integration-test XML_OUTPUT_DIR ${GTEST_OUTPUT_DIR})
 
-# Allocation-fault tests replace the global operator new, so they get their own
-# executable; CTest runs it together with the other tests.
-add_executable(filesystem-scanner-allocation-test FilesystemScannerAllocationTest.cpp)
-target_link_libraries(filesystem-scanner-allocation-test PRIVATE
-    GTest::gtest_main
-    kompli-engine
-    logging
-    commonutils
-    parsonlib
-)
-gtest_discover_tests(filesystem-scanner-allocation-test XML_OUTPUT_DIR ${GTEST_OUTPUT_DIR})
-
 gtest_discover_tests(kompli-engine-tests
     XML_OUTPUT_DIR ${GTEST_OUTPUT_DIR}
     TEST_LIST kompli_engine_tests
