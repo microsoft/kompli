@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-using namespace ComplianceEngine;
+using namespace Kompli;
 using testing::_;
 using testing::Invoke;
 
