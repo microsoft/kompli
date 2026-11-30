@@ -143,6 +143,7 @@ jobs:
           working-directory: ${{ env.MOUNT }}/build
           cmd: cmake --build . --config ${{ env.BUILD_TYPE }} --parallel
 
+
       - name: Run cpack
         if: ${{ inputs.package-type }}
         uses: ./.github/actions/container-exec
