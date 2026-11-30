@@ -9,7 +9,7 @@
 #include <fstream>
 #include <iterator>
 
-using namespace ComplianceEngine;
+using namespace Kompli;
 using testing::_;
 using testing::Invoke;
 using testing::Return;

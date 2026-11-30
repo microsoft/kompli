@@ -6,7 +6,7 @@
 
 #include <Evaluator.h>
 
-namespace ComplianceEngine
+namespace Kompli
 {
 struct AuditdWatchParams
 {
@@ -20,5 +20,5 @@ struct AuditdWatchParams
 
 Result<Status> AuditAuditdWatch(const AuditdWatchParams& params, IndicatorsTree& indicators, ContextInterface& context);
 Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsTree& indicators, ContextInterface& context);
-} // namespace ComplianceEngine
+} // namespace Kompli
 #endif // COMPLIANCEENGINE_PROCEDURES_AUDITD_WATCH_H

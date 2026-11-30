@@ -15,7 +15,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace ComplianceEngine
+namespace Kompli
 {
 namespace
 {
@@ -482,4 +482,4 @@ Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsT
     }
     return postAudit;
 }
-} // namespace ComplianceEngine
+} // namespace Kompli
