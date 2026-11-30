@@ -132,6 +132,7 @@ set(PROCEDURES
     procedures/NoDuplicateEntriesTest.cpp
     procedures/NoWorldWritableFilesTest.cpp
     procedures/PasswordChangeDateTest.cpp
+    procedures/PasswordPolicyOptionTest.cpp
     procedures/NoUnownedFilesTest.cpp
     procedures/RootPathSecurityTest.cpp
     procedures/SshKeyPermissionsTest.cpp
