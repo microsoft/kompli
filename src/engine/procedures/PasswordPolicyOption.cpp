@@ -24,7 +24,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace ComplianceEngine
+namespace Kompli
 {
 namespace
 {
@@ -2864,4 +2864,4 @@ Result<Status> RemediatePasswordPolicyOption(const PasswordPolicyOptionParams& p
         return runtime.Error();
     return integration.HasValue() ? postAudit : Result<Status>(integration.Error());
 }
-} // namespace ComplianceEngine
+} // namespace Kompli

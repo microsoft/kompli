@@ -19,7 +19,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-using namespace ComplianceEngine;
+using namespace Kompli;
 using testing::_;
 using testing::Invoke;
 using testing::Return;
@@ -874,7 +874,7 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, DebianFaillockInlinePolicyDoesNotRequ
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_TRUE(result.HasValue()) << result.Error().message;
     EXPECT_EQ(Status::Compliant, result.Value());
-    EXPECT_NE(Read(pamDirectory + "/common-auth")->find("pam_faillock.so preauth deny=3"), std::string::npos);
+    EXPECT_NE(Read(pamDirectory + "/common-auth").Value().find("pam_faillock.so preauth deny=3"), std::string::npos);
     EXPECT_EQ(0, access(runtimeDirectory.c_str(), F_OK));
 }
 
@@ -903,7 +903,7 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, PreservesStockUbuntuSessionUmaskInsid
     EXPECT_EQ(Status::Compliant, result.Value());
     for (const auto& type : {"session", "session-noninteractive"})
     {
-        EXPECT_NE(Read(context.GetSpecialFilePath(std::string("/etc/pam.d/common-") + type))->find("session optional pam_umask.so\n"), std::string::npos);
+        EXPECT_NE(Read(context.GetSpecialFilePath(std::string("/etc/pam.d/common-") + type)).Value().find("session optional pam_umask.so\n"), std::string::npos);
     }
 }
 
@@ -914,7 +914,7 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, AuthselectFaillockInlinePolicyDoesNot
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_TRUE(result.HasValue()) << result.Error().message;
     EXPECT_EQ(Status::Compliant, result.Value());
-    EXPECT_NE(Read(pamDirectory + "/system-auth")->find("pam_faillock.so preauth deny=3"), std::string::npos);
+    EXPECT_NE(Read(pamDirectory + "/system-auth").Value().find("pam_faillock.so preauth deny=3"), std::string::npos);
 }
 
 TEST_F(PasswordPolicyOptionTest, DebianFaillockRejectsAdminChangesBeforeGeneratingProfiles)
@@ -1266,7 +1266,7 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, CreatesScopedFaillockRuntimeAndBootMe
     };
     ASSERT_EQ(0, stat(runtimeDirectory.c_str(), &metadata));
     EXPECT_EQ(0755U, metadata.st_mode & 0777U);
-    EXPECT_NE(Read(tmpfilesDirectory + "/kompli-faillock.conf")->find("d /run/faillock 755 0 0 -"), std::string::npos);
+    EXPECT_NE(Read(tmpfilesDirectory + "/kompli-faillock.conf").Value().find("d /run/faillock 755 0 0 -"), std::string::npos);
 }
 
 TEST_F(PasswordPolicyOptionTest, RealScopedTmpfilesCreationInAlternateRoot)
@@ -1358,7 +1358,7 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, PreservesConfiguredTallyDirectoryAndE
     };
     ASSERT_EQ(0, stat(runtimeDirectory.c_str(), &metadata));
     EXPECT_EQ(0700U, metadata.st_mode & 0777U);
-    EXPECT_NE(Read(config)->find("dir = /run/custom-tally"), std::string::npos);
+    EXPECT_NE(Read(config).Value().find("dir = /run/custom-tally"), std::string::npos);
 }
 
 TEST_F(PrivilegedPasswordPolicyOptionTest, SequentialAdoptionRetainsEarlierLockoutAndOriginalProviders)
@@ -1448,7 +1448,7 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, VendorSuseHistoryPreservesProvidersAn
             {
                 ASSERT_TRUE(result.HasValue()) << result.Error().message;
                 EXPECT_EQ(Status::Compliant, AuditPasswordPolicyOption(params, indicators, context).Value());
-                EXPECT_NE(Read(directory + "/common-password-pc")->find("pam_unix.so use_authtok nullok"), std::string::npos);
+                EXPECT_NE(Read(directory + "/common-password-pc").Value().find("pam_unix.so use_authtok nullok"), std::string::npos);
             }
         }
     }
@@ -1753,7 +1753,7 @@ TEST_F(PasswordPolicyOptionTest, RealHistoryAndWeakQualityInIsolatedFilesystem)
         EXPECT_TRUE(WIFEXITED(status));
         EXPECT_EQ(0, WEXITSTATUS(status)) << scenario.first;
     }
-    EXPECT_EQ(0U, Read(fixture + "/etc/security/opasswd")->find("root:0:24:"));
+    EXPECT_EQ(0U, Read(fixture + "/etc/security/opasswd").Value().find("root:0:24:"));
     if (!extracted)
         GTEST_SKIP() << "History was exercised; pwquality needs KOMPLI_PAM_TEST_LIBRARIES or extracted test dependencies";
 }
