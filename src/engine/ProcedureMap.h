@@ -180,6 +180,7 @@ inline const std::map<std::string, MtaConfigurationVersion>& MapEnum<MtaConfigur
         {"1", MtaConfigurationVersion::Version1},
         {"2", MtaConfigurationVersion::Version2},
         {"3", MtaConfigurationVersion::Version3},
+        {"4", MtaConfigurationVersion::Version4},
     };
     return map;
 }
@@ -533,9 +534,9 @@ template <>
 struct Bindings<PackageInstalledParams>
 {
     using T = PackageInstalledParams;
-    static constexpr size_t size = 3;
+    static constexpr size_t size = 4;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::packageName, &T::minPackageVersion, &T::packageManager);
+    static constexpr auto members = std::make_tuple(&T::packageName, &T::minPackageVersion, &T::packageManager, &T::latestPackageVersion);
 };
 
 // Defines the bindings for the SCEParams structure.
