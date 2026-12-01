@@ -15,6 +15,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
+
+namespace Kompli
+{
+constexpr std::size_t kTelemetryLogSizeLimit = 10 * 1024 * 1024;
+} // namespace Kompli
+
 #endif // BUILD_TELEMETRY
 
 namespace std
