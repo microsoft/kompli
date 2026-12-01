@@ -271,11 +271,17 @@ TEST_F(OptionalTest, MoveOnlyValueAndEmptyTransitions)
 {
     Optional<std::unique_ptr<int>> source(std::unique_ptr<int>(new int(42)));
     Optional<std::unique_ptr<int>> moved(std::move(source));
+#ifndef __clang_analyzer__
+    EXPECT_FALSE(source.HasValue());
+#endif
     ASSERT_TRUE(moved.HasValue());
     EXPECT_EQ(*moved.Value(), 42);
 
     Optional<std::unique_ptr<int>> destination(std::unique_ptr<int>(new int(7)));
     destination = std::move(moved);
+#ifndef __clang_analyzer__
+    EXPECT_FALSE(moved.HasValue());
+#endif
     ASSERT_TRUE(destination.HasValue());
     EXPECT_EQ(*destination.Value(), 42);
     destination = Optional<std::unique_ptr<int>>{};
