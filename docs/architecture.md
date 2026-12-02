@@ -323,6 +323,12 @@ existing runtime-and-persistence audit and rolls back both changes if writing
 or verification fails, including when a later-precedence file overrides the
 managed setting. Missing runtime keys remain not applicable. Regex alternatives
 are audit-only: the handler does not guess which acceptable value to select.
+Surrounding whitespace in a remediation literal is rejected rather than silently
+changing the audit pattern. Kompli serializes sysctl remediation with an advisory
+lock on `/proc/sys`. Existing managed files are replaced only after their identity
+and contents match the original snapshot; rollback checks the installed candidate.
+These checks cannot make rename or unlink conditional on a final comparison
+against an external editor that does not participate in locking.
 
 On older systemd versions without `systemd-sysctl --cat-config`, the persistence
 audit reads the selected `.conf` files directly. It preserves directory priority,

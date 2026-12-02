@@ -4,6 +4,7 @@
 #include "CommonUtils.h"
 #include "MockContext.h"
 
+#include <AtomicFile.h>
 #include <SysctlValue.h>
 #include <algorithm>
 #include <dirent.h>
@@ -12,6 +13,7 @@
 #include <iterator>
 #include <string.h>
 #include <string>
+#include <sys/file.h>
 #include <unistd.h>
 #include <vector>
 
@@ -407,6 +409,7 @@ protected:
         SysctlValueTest::SetUp();
         runtimePath = mContext.MakeTempfile("1\n");
         configPath = mContext.GetTempdirPath() + "/99-zz-kompli-net.ipv4.ip_forward.conf";
+        mContext.SetSpecialFilePath("/proc/sys", mContext.GetTempdirPath());
         mContext.SetSpecialFilePath("/proc/sys/net/ipv4/ip_forward", runtimePath);
         mContext.SetSpecialFilePath("/etc/sysctl.d/99-zz-kompli-net.ipv4.ip_forward.conf", configPath);
         EXPECT_CALL(mContext, GetFileContents(runtimePath)).WillRepeatedly(::testing::Invoke([this](const std::string&) {
@@ -446,6 +449,43 @@ TEST_F(SysctlValueRemediationTest, CreatesPersistentConfigurationAndConverges)
     auto audit = AuditSysctlValue(params, mIndicators, mContext);
     ASSERT_TRUE(audit.HasValue());
     EXPECT_EQ(audit.Value(), Status::Compliant);
+}
+
+TEST_F(SysctlValueRemediationTest, StaleSnapshotCannotOverwriteAdministratorEdit)
+{
+    std::ofstream(configPath) << "original";
+    auto snapshot = Kompli::ReadAtomicFileSnapshot(configPath);
+    ASSERT_TRUE(snapshot.HasValue());
+    std::ofstream(configPath) << "administrator edit";
+    struct stat installed
+    {
+    };
+    auto written = Kompli::ReplaceFileContentsAtomicIfUnchanged(configPath, "candidate", snapshot->metadata, snapshot->contents, &installed);
+    ASSERT_FALSE(written.HasValue());
+    EXPECT_EQ(EAGAIN, written.Error().code);
+    ExpectFile(configPath, "administrator edit");
+}
+
+TEST_F(SysctlValueRemediationTest, RejectsSurroundingLiteralWhitespace)
+{
+    params.value = Pattern::Make("^ 1 $").Value();
+    auto result = RemediateSysctlValue(params, mIndicators, mContext);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(ENOTSUP, result.Error().code);
+    ExpectFile(runtimePath, "1\n");
+    EXPECT_NE(0, access(configPath.c_str(), F_OK));
+}
+
+TEST_F(SysctlValueRemediationTest, CompetingRemediationDoesNotMutate)
+{
+    std::unique_ptr<DIR, int (*)(DIR*)> lock(opendir(mContext.GetTempdirPath().c_str()), closedir);
+    ASSERT_TRUE(lock);
+    ASSERT_EQ(0, flock(dirfd(lock.get()), LOCK_EX | LOCK_NB));
+    auto result = RemediateSysctlValue(params, mIndicators, mContext);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(EWOULDBLOCK, result.Error().code);
+    ExpectFile(runtimePath, "1\n");
+    EXPECT_NE(0, access(configPath.c_str(), F_OK));
 }
 
 TEST_F(SysctlValueRemediationTest, RepairsPersistenceOnlyWithoutRewritingRuntime)

@@ -13,6 +13,7 @@
 #include <regex>
 #include <sstream>
 #include <string>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -74,6 +75,8 @@ static Result<std::string> GetLiteralRemediationValue(const Pattern& value)
     {
         return Error("Sysctl remediation requires an exact literal value", ENOTSUP);
     }
+    if (TrimWhiteSpaces(literal) != literal)
+        return Error("Sysctl remediation cannot enforce surrounding whitespace", ENOTSUP);
     return literal;
 }
 
@@ -458,6 +461,9 @@ Result<Status> RemediateSysctlValue(const SysctlValueParams& params, IndicatorsT
         }
     }
 
+    std::unique_ptr<DIR, int (*)(DIR*)> lock(opendir(context.GetSpecialFilePath("/proc/sys").c_str()), closedir);
+    if (!lock || flock(dirfd(lock.get()), LOCK_EX | LOCK_NB) != 0)
+        return Error("Cannot acquire sysctl remediation lock", errno);
     auto audit = AuditSysctlValue(params, indicators, context);
     if (!audit.HasValue() || audit.Value() == Status::Compliant || audit.Value() == Status::NotApplicable)
     {
@@ -481,28 +487,16 @@ Result<Status> RemediateSysctlValue(const SysctlValueParams& params, IndicatorsT
     struct stat createdMetadata = {};
     if (persistent)
     {
-        struct stat metadata;
-        configExists = lstat(configPath.c_str(), &metadata) == 0;
-        if (!configExists && errno != ENOENT)
-        {
-            const int status = errno;
-            return Error("Failed to inspect managed sysctl configuration: " + std::string(strerror(status)), status);
-        }
+        auto snapshot = ReadAtomicFileSnapshot(configPath);
+        configExists = snapshot.HasValue();
+        if (!configExists && snapshot.Error().code != ENOENT)
+            return snapshot.Error();
         if (configExists)
         {
-            if (!S_ISREG(metadata.st_mode) || metadata.st_nlink != 1)
-            {
-                return Error("Managed sysctl configuration must be a regular, non-hardlinked file", EINVAL);
-            }
-            auto contents = context.GetFileContents(configPath);
-            if (!contents.HasValue())
-            {
-                return contents.Error();
-            }
-            originalConfig = contents.Value();
+            originalConfig = std::move(snapshot->contents);
         }
         candidateConfig = "# Managed by kompli\n" + params.sysctlName + " = " + desired.Value() + "\n";
-        auto written = configExists ? ReplaceFileContentsAtomic(configPath, candidateConfig, &candidateMetadata) :
+        auto written = configExists ? ReplaceFileContentsAtomicIfUnchanged(configPath, candidateConfig, snapshot->metadata, originalConfig, &candidateMetadata) :
                                       CreateFileContentsAtomic(configPath, candidateConfig, 0644, &createdMetadata);
         if (!written.HasValue())
         {

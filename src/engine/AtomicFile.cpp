@@ -310,6 +310,36 @@ Result<bool> CopyExtendedAttributes(int source, int target, const std::string& p
 }
 } // namespace
 
+Result<AtomicFileSnapshot> ReadAtomicFileSnapshot(const std::string& path, size_t maxBytes)
+{
+    auto resolved = ResolveParentNoFollow(path);
+    if (!resolved.HasValue())
+        return resolved.Error();
+    OwnedFd file(openat(resolved->parent.Get(), resolved->name.c_str(), O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC));
+    if (file.Get() < 0)
+        return FileError("Failed to open", path, errno);
+    AtomicFileSnapshot snapshot{};
+    if (fstat(file.Get(), &snapshot.metadata) != 0)
+        return FileError("Failed to inspect", path, errno);
+    if (!S_ISREG(snapshot.metadata.st_mode) || snapshot.metadata.st_nlink != 1)
+        return Error("Expected a regular, non-hardlinked file: " + path, EINVAL);
+    char buffer[8192];
+    for (;;)
+    {
+        const auto count = read(file.Get(), buffer, sizeof(buffer));
+        if (count == 0)
+            return snapshot;
+        if (count > 0)
+        {
+            if (static_cast<size_t>(count) > maxBytes - snapshot.contents.size())
+                return Error("File exceeds snapshot limit: " + path, EFBIG);
+            snapshot.contents.append(buffer, static_cast<size_t>(count));
+        }
+        else if (errno != EINTR)
+            return FileError("Failed to read", path, errno);
+    }
+}
+
 Result<bool> CreateFileContentsAtomic(const std::string& path, const std::string& contents, mode_t mode, struct stat* created)
 {
     auto resolved = ResolveParentNoFollow(path);
@@ -546,8 +576,8 @@ Result<bool> ReplaceFileContentsAtomic(const std::string& path, const std::strin
 }
 
 Result<bool> ReplaceFileContentsAtomicIfUnchanged(const std::string& path, const std::string& contents, const struct stat& expectedMetadata,
-    const std::string& expectedContents)
+    const std::string& expectedContents, struct stat* replaced)
 {
-    return ReplaceFileContentsAtomicImpl(path, contents, nullptr, &expectedMetadata, &expectedContents);
+    return ReplaceFileContentsAtomicImpl(path, contents, replaced, &expectedMetadata, &expectedContents);
 }
 } // namespace Kompli
