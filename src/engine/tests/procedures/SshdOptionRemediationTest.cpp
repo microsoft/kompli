@@ -21,6 +21,7 @@ protected:
     IndicatorsTree indicators;
     SshdOptionParams params;
     std::string config;
+    std::string process;
     std::string original = "# administrator configuration\nPort 22\nPermitRootLogin yes\n";
     std::string effectiveValue = "yes";
     std::string startup = "{ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D ; }";
@@ -51,6 +52,14 @@ protected:
         params.value = "no";
         params.remediationValue = std::string("no");
         config = context.MakeTempfile(original);
+        process = context.GetTempdirPath() + "/1234";
+        ASSERT_EQ(0, mkdir(process.c_str(), 0700));
+        const auto executable = context.MakeTempfile("test sshd");
+        ASSERT_EQ(0, symlink(executable.c_str(), (process + "/exe").c_str()));
+        const char argv[] = "/usr/sbin/sshd\0-D";
+        std::ofstream(process + "/cmdline", std::ios::binary).write(argv, sizeof(argv));
+        context.SetSpecialFilePath("/proc/1234", process);
+        context.SetSpecialFilePath("/usr/sbin/sshd", executable);
         context.SetSpecialFilePath("/etc/ssh/sshd_config", config);
         context.SetSpecialFilePath("/etc/default/ssh", context.GetTempdirPath() + "/default-ssh");
         context.SetSpecialFilePath("/etc/sysconfig/sshd", context.GetTempdirPath() + "/sysconfig-sshd");
@@ -88,6 +97,8 @@ protected:
         {
             return startup;
         }
+        if (command.find("--property=MainPID") != std::string::npos)
+            return std::string("1234\n");
         if (command.find("systemctl reload ") == 0)
         {
             ++reloadCalls;
@@ -332,6 +343,37 @@ TEST_F(SshdOptionRemediationTest, RefusesCustomStartupAndInactiveServices)
     ExpectRefusal();
 }
 
+TEST_F(SshdOptionRemediationTest, RollbackRetainsIdenticalBytesOnAdministratorReplacementInode)
+{
+    std::string replacementBytes;
+    EXPECT_CALL(context, ExecuteCommand("sshd -t")).WillOnce(testing::Return(std::string())).WillOnce([&](const std::string&) -> Result<std::string> {
+        replacementBytes = Read(config).Value();
+        const auto replacement = context.MakeTempfile(replacementBytes);
+        EXPECT_EQ(0, rename(replacement.c_str(), config.c_str()));
+        return Error("syntax failed", EINVAL);
+    });
+    auto result = RemediateSshdOption(params, indicators, context);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_NE(std::string::npos, result.Error().message.find("rollback refused"));
+    EXPECT_EQ(replacementBytes, Read(config).Value());
+    EXPECT_EQ(0, reloadCalls);
+}
+
+TEST_F(SshdOptionRemediationTest, RefusesLiveAlternateConfigDespiteStandardUnit)
+{
+    const char argv[] = "/usr/sbin/sshd\0-D\0-f\0/other/config";
+    std::ofstream(process + "/cmdline", std::ios::binary).write(argv, sizeof(argv));
+    ExpectRefusal();
+    EXPECT_EQ(0, syntaxCalls);
+}
+
+TEST_F(SshdOptionRemediationTest, RefusesMismatchedLiveExecutable)
+{
+    ASSERT_EQ(0, unlink((process + "/exe").c_str()));
+    ASSERT_EQ(0, symlink(config.c_str(), (process + "/exe").c_str()));
+    ExpectRefusal();
+}
+
 TEST_F(SshdOptionRemediationTest, RefusesUnverifiedServiceEnvironmentExpansion)
 {
     for (const std::string options : {"$OPTIONS", "$SSHD_OPTS", "$OPTIONS $CRYPTO_POLICY"})
@@ -518,12 +560,10 @@ TEST_F(SshdOptionRemediationTest, RestoresOwnedSourceWhenAnotherSourceChangedCon
     const auto included = context.MakeTempfile("PermitRootLogin yes\n");
     original = "Include " + included + "\n" + original;
     std::ofstream(config) << original;
-    EXPECT_CALL(context, GetFileContents(included))
-        .WillOnce([](const std::string&) -> Result<std::string> { return std::string("PermitRootLogin yes\n"); })
-        .WillOnce([](const std::string& path) -> Result<std::string> {
-            std::ofstream(path) << "# concurrent update\n";
-            return std::string("# concurrent update\n");
-        });
+    EXPECT_CALL(context, ExecuteCommand("sshd -t")).WillOnce([&](const std::string&) {
+        std::ofstream(included) << "# concurrent update\n";
+        return std::string();
+    });
     auto result = RemediateSshdOption(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(original, Read(config).Value());

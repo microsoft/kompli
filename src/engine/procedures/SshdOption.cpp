@@ -5,19 +5,24 @@
 
 #include <AtomicFile.h>
 #include <ProcedureMap.h> // Adds std::to_string() for enum classes
+#include <ScopeGuard.h>
 #include <SshdOption.h>
 #include <TypedComparison.h>
 #include <cerrno>
 #include <cstdlib>
+#include <dirent.h>
+#include <fcntl.h>
 #include <fnmatch.h>
 #include <fts.h>
 #include <functional>
 #include <glob.h>
+#include <memory>
 #include <regex>
 #include <set>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 namespace Kompli
@@ -509,23 +514,19 @@ Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& i
 
 namespace
 {
-Result<bool> CheckSshdSources(const std::string& path, ContextInterface& context, std::map<std::string, std::string>& sources)
+Result<bool> CheckSshdSources(const std::string& path, ContextInterface& context, std::map<std::string, AtomicFileSnapshot>& sources)
 {
     if (sources.size() >= 64 || sources.count(path))
     {
         return Error("SSH configuration includes are recursive or exceed 64 files; no changes made", ENOTSUP);
     }
-    auto contents = context.GetFileContents(path);
-    if (!contents.HasValue())
+    auto snapshot = ReadAtomicFileSnapshot(path, 1024 * 1024);
+    if (!snapshot.HasValue())
     {
-        return contents.Error();
+        return snapshot.Error();
     }
-    if (contents.Value().size() > 1024 * 1024)
-    {
-        return Error("SSH configuration source exceeds 1 MiB; no changes made", ENOTSUP);
-    }
-    sources.emplace(path, contents.Value());
-    std::istringstream lines(contents.Value());
+    const auto source = sources.emplace(path, std::move(snapshot).Value()).first;
+    std::istringstream lines(source->second.contents);
     std::string line;
     while (std::getline(lines, line))
     {
@@ -646,6 +647,48 @@ Result<std::string> UpdateSshdGlobals(const std::string& contents, const SshdOpt
     return updated;
 }
 
+Result<bool> VerifyRunningSshd(const std::string& service, ContextInterface& context)
+{
+    const auto query = "systemctl show " + service + " --property=MainPID --value";
+    auto output = context.ExecuteCommand(query);
+    if (!output.HasValue())
+        return output.Error();
+    const auto pid = TrimWhiteSpaces(output.Value());
+    auto number = TryStringToInt(pid);
+    if (!number.HasValue() || number.Value() <= 0 || std::to_string(number.Value()) != pid)
+        return Error("Cannot establish SSH service MainPID", ENOTSUP);
+    std::unique_ptr<DIR, int (*)(DIR*)> process(opendir(context.GetSpecialFilePath("/proc/" + pid).c_str()), closedir);
+    struct stat expected
+    {
+    }, actual{};
+    if (!process || stat(context.GetSpecialFilePath("/usr/sbin/sshd").c_str(), &expected) != 0 || !S_ISREG(expected.st_mode) ||
+        fstatat(dirfd(process.get()), "exe", &actual, 0) != 0 || actual.st_dev != expected.st_dev || actual.st_ino != expected.st_ino)
+        return Error("Cannot verify running SSH daemon executable", ENOTSUP);
+    const int fd = openat(dirfd(process.get()), "cmdline", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        return Error("Cannot inspect running SSH daemon arguments", errno);
+    ScopeGuard closeArgs([fd]() { close(fd); });
+    const char standard[] = "/usr/sbin/sshd\0-D";
+    char arguments[sizeof(standard) + 1];
+    size_t size = 0;
+    while (size < sizeof(arguments))
+    {
+        auto count = read(fd, arguments + size, sizeof(arguments) - size);
+        if (count == 0)
+            break;
+        if (count > 0)
+            size += static_cast<size_t>(count);
+        else if (errno != EINTR)
+            return Error("Cannot read running SSH daemon arguments", errno);
+    }
+    if (size != sizeof(standard) || !std::equal(standard, standard + sizeof(standard), arguments))
+        return Error("Running SSH arguments are nonstandard or unavailable", ENOTSUP);
+    auto confirmed = context.ExecuteCommand(query);
+    if (!confirmed.HasValue() || TrimWhiteSpaces(confirmed.Value()) != pid)
+        return Error("SSH service MainPID changed during verification", EAGAIN);
+    return true;
+}
+
 Result<std::string> SshdReloadService(ContextInterface& context)
 {
     for (const auto& file : {"/etc/default/ssh", "/etc/sysconfig/sshd"})
@@ -706,6 +749,9 @@ Result<std::string> SshdReloadService(ContextInterface& context)
         {
             return Error("Nonstandard SSH service startup requires review; no changes made", ENOTSUP);
         }
+        auto live = VerifyRunningSshd(service, context);
+        if (!live.HasValue())
+            return live.Error();
         return service;
     }
     return Error("No active standard SSH service found; no changes made", ENOTSUP);
@@ -826,19 +872,13 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
     const auto& option = params.option.items.front();
     if (before.Value() == Status::Compliant && option != "permitrootlogin" && option != "gssapiauthentication" && option != "disableforwarding")
     {
+        auto service = SshdReloadService(context);
+        if (!service.HasValue())
+            return service.Error();
         return before;
     }
     const auto path = context.GetSpecialFilePath("/etc/ssh/sshd_config");
-    struct stat metadata;
-    if (lstat(path.c_str(), &metadata) != 0)
-    {
-        return Error("Cannot inspect SSH configuration: " + path, errno);
-    }
-    if (!S_ISREG(metadata.st_mode) || metadata.st_nlink != 1)
-    {
-        return Error("SSH configuration must be regular and non-hardlinked", EINVAL);
-    }
-    std::map<std::string, std::string> sources;
+    std::map<std::string, AtomicFileSnapshot> sources;
     auto inspected = CheckSshdSources(path, context, sources);
     if (!inspected.HasValue())
     {
@@ -847,13 +887,14 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
     struct Change
     {
         std::string path;
-        std::string original;
+        const AtomicFileSnapshot& original;
         std::string updated;
+        struct stat installed;
     };
     std::vector<Change> changes;
     for (const auto& source : sources)
     {
-        auto globals = UpdateSshdGlobals(source.second, params, satisfiesAudit);
+        auto globals = UpdateSshdGlobals(source.second.contents, params, satisfiesAudit);
         if (!globals.HasValue())
         {
             return globals.Error();
@@ -863,54 +904,34 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
         {
             updated = "# kompli: explicit global SSH option\n" + params.option.items.front() + " " + params.remediationValue.Value() + "\n" + updated;
         }
-        if (updated != source.second)
+        if (updated != source.second.contents)
         {
-            if (lstat(source.first.c_str(), &metadata) != 0)
-            {
-                return Error("Cannot inspect SSH configuration source: " + source.first, errno);
-            }
-            if (!S_ISREG(metadata.st_mode) || metadata.st_nlink != 1)
-            {
-                return Error("Changed SSH sources must be regular and non-hardlinked: " + source.first, EINVAL);
-            }
-            changes.push_back({source.first, source.second, std::move(updated)});
+            changes.push_back({source.first, source.second, std::move(updated), {}});
         }
-    }
-    if (changes.empty() && before.Value() == Status::Compliant)
-    {
-        return indicators.Compliant("SSH effective value and global declarations already satisfy the explicit target");
     }
     auto service = SshdReloadService(context);
     if (!service.HasValue())
     {
         return service.Error();
     }
+    if (changes.empty() && before.Value() == Status::Compliant)
+        return indicators.Compliant("SSH effective value and global declarations already satisfy the explicit target");
     auto syntax = context.ExecuteCommand("sshd -t");
     if (!syntax.HasValue())
     {
         return syntax.Error();
     }
     bool reloadAttempted = false;
-    size_t attempted = 0;
+    size_t installed = 0;
     const auto rollback = [&](const Error& failure) -> Result<Status> {
         std::string rollbackErrors;
-        for (size_t i = attempted; i > 0; --i)
+        for (size_t i = installed; i > 0; --i)
         {
             const auto& change = changes[i - 1];
-            auto latest = context.GetFileContents(change.path);
-            if (!latest.HasValue() || (latest.Value() != change.updated && latest.Value() != change.original))
-            {
-                rollbackErrors += "; rollback refused: SSH configuration changed concurrently: " + change.path;
-                continue;
-            }
-            if (latest.Value() == change.original)
-            {
-                continue;
-            }
-            auto restored = ReplaceFileContentsAtomic(change.path, change.original);
+            auto restored = ReplaceFileContentsAtomicIfUnchanged(change.path, change.original.contents, change.installed, change.updated);
             if (!restored.HasValue())
             {
-                rollbackErrors += "; SSH configuration rollback failed: " + restored.Error().message;
+                rollbackErrors += "; SSH configuration rollback refused: " + restored.Error().message;
             }
         }
         if (!rollbackErrors.empty())
@@ -924,6 +945,9 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
             {
                 return Error(failure.message + "; restored SSH configuration validation failed: " + checked.Error().message, checked.Error().code);
             }
+            auto live = VerifyRunningSshd(service.Value(), context);
+            if (!live.HasValue())
+                return Error(failure.message + "; SSH reload recovery refused: " + live.Error().message, live.Error().code);
             auto recovered = context.ExecuteCommand("systemctl reload " + service.Value());
             if (!recovered.HasValue())
             {
@@ -932,23 +956,14 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
         }
         return failure;
     };
-    for (const auto& change : changes)
+    for (auto& change : changes)
     {
-        auto current = context.GetFileContents(change.path);
-        if (!current.HasValue())
-        {
-            return rollback(current.Error());
-        }
-        if (current.Value() != change.original)
-        {
-            return rollback(Error("SSH configuration changed concurrently before write: " + change.path, EBUSY));
-        }
-        ++attempted;
-        auto written = ReplaceFileContentsAtomic(change.path, change.updated);
+        auto written = ReplaceFileContentsAtomicIfUnchanged(change.path, change.updated, change.original.metadata, change.original.contents, &change.installed);
         if (!written.HasValue())
         {
             return rollback(written.Error());
         }
+        ++installed;
     }
     syntax = context.ExecuteCommand("sshd -t");
     if (!syntax.HasValue())
@@ -964,6 +979,9 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
     {
         return rollback(Error("Effective SSH configuration did not satisfy the audit", EIO));
     }
+    auto live = VerifyRunningSshd(service.Value(), context);
+    if (!live.HasValue())
+        return rollback(live.Error());
     reloadAttempted = true;
     auto reloaded = context.ExecuteCommand("systemctl reload " + service.Value());
     if (!reloaded.HasValue())

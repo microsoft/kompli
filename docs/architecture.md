@@ -338,10 +338,15 @@ and non-hardlinked.
 
 The original configuration and then the candidate are checked with `sshd -t`;
 the candidate's effective value is checked through the existing audit before
-reloading the active standard `ssh.service` or `sshd.service`. Reload retains
+reloading the active standard `ssh.service` or `sshd.service`. The unit definition
+alone is insufficient: remediation checks the live `MainPID` executable and
+NUL-separated arguments in procfs. Only `/usr/sbin/sshd -D` is supported;
+unreadable arguments and rewritten process titles are refused. Reload retains
 existing sessions. Validation failures restore all modified sources without reload.
-A failed reload restores all sources and reloads the original configuration. Rollback never
-overwrites a concurrent content change; rollback/recovery failures are errors.
+A failed reload attempts to restore the sources this transaction installed and
+reload the original configuration. Both writing and restoration check the expected
+inode and bytes; detected conflicts are reported and the new contents retained.
+The final rename is not a compare-and-swap against noncooperating external writers.
 No user/group allowlists or cryptographic policy are generated.
 
 ### Audit entries (`audit{RuleName}`)
