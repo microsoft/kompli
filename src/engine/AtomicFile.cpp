@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace Kompli
@@ -82,9 +83,45 @@ Result<bool> FileContentsMatch(int fd, const std::string& path, const std::strin
     return count == 0;
 }
 
+class OwnedFd
+{
+public:
+    explicit OwnedFd(int fd) noexcept
+        : mFd(fd)
+    {
+    }
+    OwnedFd(OwnedFd&& other) noexcept
+        : mFd(other.mFd)
+    {
+        other.mFd = -1;
+    }
+    ~OwnedFd()
+    {
+        Close();
+    }
+
+    int Get() const
+    {
+        return mFd;
+    }
+    int Close() noexcept
+    {
+        const int fd = mFd;
+        mFd = -1;
+        return fd < 0 ? 0 : close(fd);
+    }
+    void Swap(OwnedFd& other) noexcept
+    {
+        std::swap(mFd, other.mFd);
+    }
+
+private:
+    int mFd;
+};
+
 struct ResolvedPath
 {
-    int parent;
+    OwnedFd parent;
     std::string name;
 };
 
@@ -102,8 +139,8 @@ Result<ResolvedPath> ResolveParentNoFollow(const std::string& path)
         return Error("Invalid atomic file path '" + path + "'", EINVAL);
     }
 
-    int parent = open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (parent < 0)
+    OwnedFd parent(open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+    if (parent.Get() < 0)
     {
         return FileError("Failed to open parent directory for", path, errno);
     }
@@ -125,31 +162,53 @@ Result<ResolvedPath> ResolveParentNoFollow(const std::string& path)
         const std::string component = path.substr(position, end - position);
         if (component == "..")
         {
-            close(parent);
             return Error("Refusing parent directory traversal in '" + path + "'", EINVAL);
         }
         if (component != ".")
         {
-            const int next = openat(parent, component.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-            if (next < 0)
+            OwnedFd next(openat(parent.Get(), component.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+            if (next.Get() < 0)
             {
-                const int status = errno;
-                close(parent);
-                return FileError("Failed to resolve parent directory for", path, status);
+                return FileError("Failed to resolve parent directory for", path, errno);
             }
-            close(parent);
-            parent = next;
+            parent.Swap(next);
         }
         position = end + 1;
     }
 
-    return ResolvedPath{parent, name};
+    return ResolvedPath{std::move(parent), name};
 }
 
 struct TemporaryFile
 {
-    int descriptor;
+    TemporaryFile(int parent, int fd, std::string&& filename) noexcept
+        : descriptor(fd),
+          name(std::move(filename)),
+          directory(parent)
+    {
+    }
+    TemporaryFile(TemporaryFile&& other) noexcept
+        : descriptor(std::move(other.descriptor)),
+          name(std::move(other.name)),
+          directory(other.directory)
+    {
+        other.directory = -1;
+    }
+    ~TemporaryFile()
+    {
+        if (directory >= 0)
+            unlinkat(directory, name.c_str(), 0);
+    }
+    void Renamed() noexcept
+    {
+        directory = -1;
+    }
+
+    OwnedFd descriptor;
     std::string name;
+
+private:
+    int directory;
 };
 
 Result<TemporaryFile> CreateTemporaryFile(int parent, const std::string& path)
@@ -157,11 +216,11 @@ Result<TemporaryFile> CreateTemporaryFile(int parent, const std::string& path)
     static std::atomic<unsigned long> sequence(0);
     for (size_t attempt = 0; attempt < 100; attempt++)
     {
-        const std::string name = ".kompli." + std::to_string(getpid()) + "." + std::to_string(sequence.fetch_add(1));
+        std::string name = ".kompli." + std::to_string(getpid()) + "." + std::to_string(sequence.fetch_add(1));
         const int descriptor = openat(parent, name.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR);
         if (descriptor >= 0)
         {
-            return TemporaryFile{descriptor, name};
+            return TemporaryFile(parent, descriptor, std::move(name));
         }
         if (errno != EEXIST)
         {
@@ -258,90 +317,63 @@ Result<bool> CreateFileContentsAtomic(const std::string& path, const std::string
     {
         return resolved.Error();
     }
-    const int parent = resolved.Value().parent;
+    const int parent = resolved->parent.Get();
     const std::string& name = resolved.Value().name;
 
     struct stat existing;
     if (fstatat(parent, name.c_str(), &existing, AT_SYMLINK_NOFOLLOW) == 0)
     {
-        close(parent);
         return Error("Refusing to replace existing file '" + path + "'", EEXIST);
     }
     if (errno != ENOENT)
     {
-        const int status = errno;
-        close(parent);
-        return FileError("Failed to inspect", path, status);
+        return FileError("Failed to inspect", path, errno);
     }
 
     auto temporaryResult = CreateTemporaryFile(parent, path);
     if (!temporaryResult.HasValue())
     {
-        close(parent);
         return temporaryResult.Error();
     }
-    const int temporary = temporaryResult.Value().descriptor;
+    const int temporary = temporaryResult->descriptor.Get();
     const std::string& temporaryName = temporaryResult.Value().name;
-
-    auto fail = [&](const std::string& operation, int status) -> Result<bool> {
-        close(temporary);
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError(operation, path, status);
-    };
 
     if (fchmod(temporary, mode & 07777) != 0)
     {
-        return fail("Failed to set permissions for", errno);
+        return FileError("Failed to set permissions for", path, errno);
     }
     auto writeResult = WriteContents(temporary, path, contents);
     if (!writeResult.HasValue())
     {
-        return fail("Failed to write replacement for", writeResult.Error().code);
+        return writeResult.Error();
     }
     if (fsync(temporary) != 0)
     {
-        return fail("Failed to flush replacement for", errno);
+        return FileError("Failed to flush replacement for", path, errno);
     }
-    if (close(temporary) != 0)
+    if (temporaryResult->descriptor.Close() != 0)
     {
-        const int status = errno;
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to close replacement for", path, status);
+        return FileError("Failed to close replacement for", path, errno);
     }
 
     struct stat createdMetadata;
     if (fstatat(parent, temporaryName.c_str(), &createdMetadata, AT_SYMLINK_NOFOLLOW) != 0)
     {
-        const int status = errno;
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to inspect temporary file for", path, status);
+        return FileError("Failed to inspect temporary file for", path, errno);
     }
 
     if (fstatat(parent, name.c_str(), &existing, AT_SYMLINK_NOFOLLOW) == 0)
     {
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
         return Error("File appeared before creation '" + path + "'", EEXIST);
     }
     if (errno != ENOENT)
     {
-        const int status = errno;
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to re-inspect", path, status);
+        return FileError("Failed to re-inspect", path, errno);
     }
     if (linkat(parent, temporaryName.c_str(), parent, name.c_str(), 0) != 0)
     {
-        const int status = errno;
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to create", path, status);
+        return FileError("Failed to create", path, errno);
     }
-    unlinkat(parent, temporaryName.c_str(), 0);
-    close(parent);
     if (created != nullptr)
     {
         *created = createdMetadata;
@@ -354,36 +386,29 @@ Result<bool> RemoveFileIfUnchanged(const std::string& path, const struct stat& e
     auto resolved = ResolveParentNoFollow(path);
     if (!resolved.HasValue())
         return resolved.Error();
-    const int parent = resolved.Value().parent;
+    const int parent = resolved->parent.Get();
     const char* name = resolved.Value().name.c_str();
-    auto remove = [&]() -> Result<bool> {
-        struct stat current;
-        auto expected = [&]() {
-            return S_ISREG(current.st_mode) && current.st_nlink == 1 && current.st_dev == expectedMetadata.st_dev && current.st_ino == expectedMetadata.st_ino;
-        };
-        if (fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) != 0 || !expected())
-            return Error("managed configuration changed before rollback", EAGAIN);
-        const int file = openat(parent, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-        if (file < 0)
-            return FileError("Failed to open", path, errno);
-        if (fstat(file, &current) != 0 || !expected())
-        {
-            close(file);
-            return Error("managed configuration changed before rollback", EAGAIN);
-        }
-        auto matches = FileContentsMatch(file, path, expectedContents);
-        close(file);
-        if (!matches.HasValue())
-            return matches.Error();
-        if (!matches.Value() || fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) != 0 || !expected())
-            return Error("managed configuration changed before rollback", EAGAIN);
-        if (unlinkat(parent, name, 0) != 0)
-            return FileError("Failed to remove", path, errno);
-        return true;
+    struct stat current;
+    auto expected = [&]() {
+        return S_ISREG(current.st_mode) && current.st_nlink == 1 && current.st_dev == expectedMetadata.st_dev && current.st_ino == expectedMetadata.st_ino;
     };
-    auto result = remove();
-    close(parent);
-    return result;
+    if (fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) != 0 || !expected())
+        return Error("managed configuration changed before rollback", EAGAIN);
+    OwnedFd file(openat(parent, name, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC));
+    if (file.Get() < 0)
+        return FileError("Failed to open", path, errno);
+    if (fstat(file.Get(), &current) != 0 || !expected())
+    {
+        return Error("managed configuration changed before rollback", EAGAIN);
+    }
+    auto matches = FileContentsMatch(file.Get(), path, expectedContents);
+    if (!matches.HasValue())
+        return matches.Error();
+    if (!matches.Value() || fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) != 0 || !expected())
+        return Error("managed configuration changed before rollback", EAGAIN);
+    if (unlinkat(parent, name, 0) != 0)
+        return FileError("Failed to remove", path, errno);
+    return true;
 }
 
 static Result<bool> ReplaceFileContentsAtomicImpl(const std::string& path, const std::string& contents, struct stat* replaced,
@@ -394,53 +419,42 @@ static Result<bool> ReplaceFileContentsAtomicImpl(const std::string& path, const
     {
         return resolved.Error();
     }
-    const int parent = resolved.Value().parent;
+    const int parent = resolved->parent.Get();
     const std::string& name = resolved.Value().name;
 
     struct stat original;
     if (fstatat(parent, name.c_str(), &original, AT_SYMLINK_NOFOLLOW) != 0)
     {
-        const int status = errno;
-        close(parent);
-        return FileError("Failed to inspect", path, status);
+        return FileError("Failed to inspect", path, errno);
     }
     if (!S_ISREG(original.st_mode))
     {
-        close(parent);
         return Error("Refusing to replace non-regular file '" + path + "'", EINVAL);
     }
     if (original.st_nlink != 1)
     {
-        close(parent);
         return Error("Refusing to replace multiply-linked file '" + path + "'", EMLINK);
     }
     if (expectedMetadata != nullptr && (original.st_dev != expectedMetadata->st_dev || original.st_ino != expectedMetadata->st_ino))
     {
-        close(parent);
         return Error("File changed before replacement '" + path + "'", EAGAIN);
     }
 
-    const int source = openat(parent, name.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    OwnedFd sourceFd(openat(parent, name.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+    const int source = sourceFd.Get();
     if (source < 0)
     {
-        const int status = errno;
-        close(parent);
-        return FileError("Failed to open", path, status);
+        return FileError("Failed to open", path, errno);
     }
 
     struct stat opened;
     if (fstat(source, &opened) != 0)
     {
-        const int status = errno;
-        close(source);
-        close(parent);
-        return FileError("Failed to inspect opened file", path, status);
+        return FileError("Failed to inspect opened file", path, errno);
     }
     if (opened.st_dev != original.st_dev || opened.st_ino != original.st_ino ||
         (expectedMetadata != nullptr && (opened.st_dev != expectedMetadata->st_dev || opened.st_ino != expectedMetadata->st_ino)))
     {
-        close(source);
-        close(parent);
         return Error("File changed while opening '" + path + "'", EAGAIN);
     }
     if (expectedContents != nullptr)
@@ -448,92 +462,59 @@ static Result<bool> ReplaceFileContentsAtomicImpl(const std::string& path, const
         auto matches = FileContentsMatch(source, path, *expectedContents);
         if (!matches.HasValue() || !matches.Value())
         {
-            const auto error = matches.HasValue() ? Error("File contents changed before replacement '" + path + "'", EAGAIN) : matches.Error();
-            close(source);
-            close(parent);
-            return error;
+            return matches.HasValue() ? Error("File contents changed before replacement '" + path + "'", EAGAIN) : matches.Error();
         }
     }
 
     auto temporaryResult = CreateTemporaryFile(parent, path);
     if (!temporaryResult.HasValue())
     {
-        close(source);
-        close(parent);
         return temporaryResult.Error();
     }
-    const int temporary = temporaryResult.Value().descriptor;
+    const int temporary = temporaryResult->descriptor.Get();
     const std::string& temporaryName = temporaryResult.Value().name;
-
-    auto fail = [&](const std::string& operation, int status) -> Result<bool> {
-        close(temporary);
-        close(source);
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError(operation, path, status);
-    };
 
     auto writeResult = WriteContents(temporary, path, contents);
     if (!writeResult.HasValue())
     {
-        return fail("Failed to write replacement for", writeResult.Error().code);
+        return writeResult.Error();
     }
     if (fchown(temporary, original.st_uid, original.st_gid) != 0)
     {
-        return fail("Failed to preserve ownership for", errno);
+        return FileError("Failed to preserve ownership for", path, errno);
     }
     if (fchmod(temporary, original.st_mode & 07777) != 0)
     {
-        return fail("Failed to preserve permissions for", errno);
+        return FileError("Failed to preserve permissions for", path, errno);
     }
 
     auto attributes = CopyExtendedAttributes(source, temporary, path);
     if (!attributes.HasValue())
     {
-        const auto error = attributes.Error();
-        close(temporary);
-        close(source);
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return error;
+        return attributes.Error();
     }
     if (fsync(temporary) != 0)
     {
-        return fail("Failed to flush replacement for", errno);
+        return FileError("Failed to flush replacement for", path, errno);
     }
-    if (close(temporary) != 0)
+    if (temporaryResult->descriptor.Close() != 0)
     {
-        const int status = errno;
-        close(source);
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to close replacement for", path, status);
+        return FileError("Failed to close replacement for", path, errno);
     }
 
     struct stat replacementMetadata;
     if (fstatat(parent, temporaryName.c_str(), &replacementMetadata, AT_SYMLINK_NOFOLLOW) != 0)
     {
-        const int status = errno;
-        close(source);
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to inspect replacement for", path, status);
+        return FileError("Failed to inspect replacement for", path, errno);
     }
 
     struct stat current;
     if (fstatat(parent, name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0)
     {
-        const int status = errno;
-        close(source);
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to re-inspect", path, status);
+        return FileError("Failed to re-inspect", path, errno);
     }
     if (current.st_dev != original.st_dev || current.st_ino != original.st_ino)
     {
-        close(source);
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
         return Error("File changed before replacement '" + path + "'", EAGAIN);
     }
     if (expectedContents != nullptr)
@@ -541,28 +522,18 @@ static Result<bool> ReplaceFileContentsAtomicImpl(const std::string& path, const
         auto matches = FileContentsMatch(source, path, *expectedContents);
         if (!matches.HasValue() || !matches.Value())
         {
-            const auto error = matches.HasValue() ? Error("File contents changed before replacement '" + path + "'", EAGAIN) : matches.Error();
-            close(source);
-            unlinkat(parent, temporaryName.c_str(), 0);
-            close(parent);
-            return error;
+            return matches.HasValue() ? Error("File contents changed before replacement '" + path + "'", EAGAIN) : matches.Error();
         }
     }
-    if (close(source) != 0)
+    if (sourceFd.Close() != 0)
     {
-        const int status = errno;
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to close source for", path, status);
+        return FileError("Failed to close source for", path, errno);
     }
     if (renameat(parent, temporaryName.c_str(), parent, name.c_str()) != 0)
     {
-        const int status = errno;
-        unlinkat(parent, temporaryName.c_str(), 0);
-        close(parent);
-        return FileError("Failed to replace", path, status);
+        return FileError("Failed to replace", path, errno);
     }
-    close(parent);
+    temporaryResult->Renamed();
     if (replaced != nullptr)
     {
         *replaced = replacementMetadata;
