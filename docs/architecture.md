@@ -332,12 +332,17 @@ exists and adds only the selected runtime watch, using the reserved
 `kompli_watch` key. It reuses matching administrator watches without changing
 them. Different permissions, syscall-form equivalents, audit suppression,
 scoped deletion, and disabled-audit directives require administrator review.
+Only visible `.rules` sources count toward persistence, as with augenrules.
 Unreadable or unsafe source files are errors. Permissions must be a nonempty
 subset in `rwxa` order; paths are limited to 96 safe literal characters.
 
 It does not create missing watch targets, compile or overwrite `audit.rules`,
 restart auditd, invoke a global rule load/flush, or set immutable mode.
-Verification checks runtime and persistent sources. Failure removes only a
+Remediation holds an advisory lock on the rules directory from inspection through
+rollback; a competing Kompli invocation can retry if the lock is busy. This lock
+does not serialize unrelated administrator commands. If a failed add leaves a
+matching runtime rule, ownership is uncertain: the watch is retained and the
+ambiguity is reported. Verification checks runtime and persistent sources. Failure removes only a
 newly added owned watch and a newly created unchanged managed file; rollback
 failures and concurrent changes are reported explicitly. Existing rules and
 other successfully remediated leaves are not part of a global transaction.

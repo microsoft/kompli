@@ -11,6 +11,7 @@
 #include <memory>
 #include <regex>
 #include <sstream>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -22,11 +23,20 @@ namespace
 const std::string watchKey = "kompli_watch";
 const std::string loaderCommand = "systemctl show auditd.service --property=ExecStartPost --value";
 
+bool IsLiteralWatchPath(const std::string& path)
+{
+    if (path.size() < 2 || path.size() > 96 || path.front() != '/')
+        return false;
+    const char* allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./";
+    if (path.find_first_not_of(allowed) != std::string::npos)
+        return false;
+    return path.find("/.") == std::string::npos && path.find("//") == std::string::npos;
+}
+
 Result<bool> ValidateWatch(const AuditdWatchParams& params)
 {
-    static const std::regex pathPattern("^/([A-Za-z0-9_-]+[A-Za-z0-9_.-]*/)*[A-Za-z0-9_-]+[A-Za-z0-9_.-]*/?$");
     static const std::regex permissionsPattern("^r?w?x?a?$");
-    if (params.path.size() > 96 || !std::regex_match(params.path, pathPattern))
+    if (!IsLiteralWatchPath(params.path))
     {
         return Error("Audit watch requires a literal absolute path of at most 96 characters, without traversal or shell syntax", EINVAL);
     }
@@ -61,9 +71,22 @@ std::vector<std::string> Tokens(const std::string& line)
     return tokens;
 }
 
+std::string NormalizeWatchPath(const std::string& path)
+{
+    std::string normalized;
+    for (char character : path)
+    {
+        if (character != '/' || normalized.empty() || normalized.back() != '/')
+            normalized.push_back(character);
+    }
+    if (normalized.size() > 1 && normalized.back() == '/')
+        normalized.pop_back();
+    return normalized;
+}
+
 bool SamePath(const std::string& left, const std::string& right)
 {
-    return left.substr(0, left.size() - (left.back() == '/')) == right.substr(0, right.size() - (right.back() == '/'));
+    return NormalizeWatchPath(left) == NormalizeWatchPath(right);
 }
 
 bool MentionsTarget(const std::vector<std::string>& tokens, const std::string& path)
@@ -141,7 +164,7 @@ Result<std::vector<std::string>> PersistentRules(ContextInterface& context)
             break;
         }
         const std::string name = entry->d_name;
-        if (name.size() < 6 || name.substr(name.size() - 6) != ".rules")
+        if (name.size() < 6 || name.front() == '.' || name.substr(name.size() - 6) != ".rules")
         {
             continue;
         }
@@ -183,9 +206,10 @@ Result<bool> CheckConflicts(const std::vector<std::string>& lines, const AuditdW
     for (const auto& line : lines)
     {
         const auto tokens = Tokens(line);
-        if ((std::find(tokens.begin(), tokens.end(), "never,task") != tokens.end()) || (std::find(tokens.begin(), tokens.end(), "task,never") != tokens.end()) ||
-            (std::find(tokens.begin(), tokens.end(), "never,exit") != tokens.end()) || (std::find(tokens.begin(), tokens.end(), "exit,never") != tokens.end()) ||
-            (tokens.size() > 1 && tokens[0] == "-D") || (tokens.size() == 2 && tokens[0] == "-e" && tokens[1] == "0"))
+        if ((std::find(tokens.begin(), tokens.end(), "never,task") != tokens.end()) ||
+            (std::find(tokens.begin(), tokens.end(), "task,never") != tokens.end()) || (std::find(tokens.begin(), tokens.end(), "never,exit") != tokens.end()) ||
+            (std::find(tokens.begin(), tokens.end(), "exit,never") != tokens.end()) || (tokens.size() > 1 && tokens[0] == "-D") ||
+            (tokens.size() == 1 && tokens[0] == "-e0") || (tokens.size() == 2 && tokens[0] == "-e" && tokens[1] == "0"))
         {
             return Error("Audit suppression or disabled-audit rules require administrator review", ENOTSUP);
         }
@@ -357,6 +381,12 @@ Result<Status> AuditAuditdWatch(const AuditdWatchParams& params, IndicatorsTree&
 
 Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {
+    auto valid = ValidateWatch(params);
+    if (!valid.HasValue())
+        return valid.Error();
+    std::unique_ptr<DIR, int (*)(DIR*)> lock(opendir(context.GetSpecialFilePath("/etc/audit/rules.d").c_str()), closedir);
+    if (!lock || flock(dirfd(lock.get()), LOCK_EX | LOCK_NB) != 0)
+        return Error("Cannot acquire audit watch remediation lock", errno);
     auto audit = AuditAuditdWatch(params, indicators, context);
     if (!audit.HasValue() || audit.Value() == Status::Compliant)
     {
@@ -408,6 +438,7 @@ Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsT
         }
     }
     bool attempted = false;
+    bool added = false;
     auto apply = [&]() -> Result<Status> {
         if (add)
         {
@@ -417,6 +448,7 @@ Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsT
             {
                 return result.Error();
             }
+            added = true;
         }
         return AuditAuditdWatch(params, indicators, context);
     };
@@ -432,6 +464,10 @@ Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsT
         if (!current.HasValue())
         {
             rollbackErrors += "cannot inspect runtime watch before rollback: " + current.Error().message;
+        }
+        else if (!added && HasWatch(current.Value(), params, true))
+        {
+            rollbackErrors += "runtime add failed but a matching watch exists; ownership uncertain, watch retained: " + postAudit.Error().message;
         }
         else if (HasWatch(current.Value(), params, true))
         {

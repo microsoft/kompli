@@ -256,6 +256,28 @@ TEST_F(AuditdWatchTest, ReusesExistingPersistentSourceWithoutChangingIt)
     EXPECT_EQ(additions, 1);
 }
 
+TEST_F(AuditdWatchTest, MatchesRepeatedSeparatorsInObservedRules)
+{
+    params.path = "/etc/pam.d/";
+    runtime = "-w /etc/pam.d// -p wa\n";
+    Source("administrator.rules", "-w /etc//pam.d -p wa\n");
+    auto result = RemediateAuditdWatch(params, indicators, context);
+    ASSERT_TRUE(result.HasValue()) << result.Error().message;
+    EXPECT_EQ(Status::Compliant, result.Value());
+    ExpectUnchanged();
+}
+
+TEST_F(AuditdWatchTest, HiddenRuleSourceDoesNotSatisfyPersistence)
+{
+    runtime = line;
+    Source(".disabled.rules", line);
+    ASSERT_EQ(Status::NonCompliant, AuditAuditdWatch(params, indicators, context).Value());
+    ASSERT_EQ(Status::Compliant, RemediateAuditdWatch(params, indicators, context).Value());
+    EXPECT_EQ("# Managed by kompli\n" + line, Read(managed).Value());
+    EXPECT_EQ(line, Read(directory + "/.disabled.rules").Value());
+    EXPECT_EQ(0, additions);
+}
+
 TEST_F(AuditdWatchTest, DoesNotMutateCompliantImmutableSystems)
 {
     status = "enabled 2\npid 123\n";
@@ -340,6 +362,11 @@ TEST_F(AuditdWatchTest, RejectsOverlongPathsBeforeExecutingCommands)
     params.path = "/" + std::string(96, 'a');
     EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
     EXPECT_FALSE(RemediateAuditdWatch(params, indicators, context).HasValue());
+    params.path = "/";
+    while (params.path.size() < 90)
+        params.path += "aaa/";
+    params.path += '!';
+    EXPECT_FALSE(RemediateAuditdWatch(params, indicators, context).HasValue());
     ExpectUnchanged();
 }
 
@@ -374,7 +401,7 @@ TEST_F(AuditdWatchTest, RefusesDifferentRuntimePermissionsOrSyscallVariants)
 TEST_F(AuditdWatchTest, RefusesPersistentConflictsAndSuppressionWithoutMutation)
 {
     for (const auto& value :
-        {"-w /etc/sudoers -p r\n", "-W /etc/sudoers\n", "-a never,task\n", "-a exit,never -S all\n", "-e 0\n", "-D -k kompli_watch\n"})
+        {"-w /etc/sudoers -p r\n", "-W /etc/sudoers\n", "-a never,task\n", "-a exit,never -S all\n", "-e 0\n", "-e0\n", "-D -k kompli_watch\n"})
     {
         Source("administrator.rules", value);
         auto result = RemediateAuditdWatch(params, indicators, context);
@@ -440,7 +467,7 @@ TEST_F(AuditdWatchTest, RollsBackPersistentCreationWhenRuntimeAddFails)
     EXPECT_EQ(removals, 0);
 }
 
-TEST_F(AuditdWatchTest, RemovesOnlyNewOwnedWatchAfterPartialApplicationFailure)
+TEST_F(AuditdWatchTest, RetainsWatchOfUncertainOwnershipAfterFailedAdd)
 {
     const std::string original = "-w /etc/passwd -p wa -k administrator\n";
     runtime = original;
@@ -451,8 +478,9 @@ TEST_F(AuditdWatchTest, RemovesOnlyNewOwnedWatchAfterPartialApplicationFailure)
     auto result = RemediateAuditdWatch(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, EIO);
-    EXPECT_EQ(runtime, original);
-    EXPECT_EQ(removals, 1);
+    EXPECT_NE(std::string::npos, result.Error().message.find("ownership uncertain"));
+    EXPECT_EQ(runtime, original + line);
+    EXPECT_EQ(removals, 0);
     EXPECT_EQ(-1, access(managed.c_str(), F_OK));
 }
 
@@ -468,6 +496,26 @@ TEST_F(AuditdWatchTest, RollsBackBothStatesWhenPostVerificationFails)
     EXPECT_TRUE(runtime.empty());
     EXPECT_EQ(removals, 1);
     EXPECT_EQ(-1, access(managed.c_str(), F_OK));
+}
+
+TEST_F(AuditdWatchTest, ConcurrentRemediationRetriesWithoutDeletingSuccessfulWatch)
+{
+    Source("administrator.rules", line);
+    EXPECT_CALL(context, ExecuteCommand(add)).Times(1).WillOnce(Invoke([&](const std::string&) {
+        IndicatorsTree otherIndicators;
+        auto competing = RemediateAuditdWatch(params, otherIndicators, context);
+        EXPECT_FALSE(competing.HasValue());
+        if (!competing.HasValue())
+        {
+            EXPECT_EQ(EWOULDBLOCK, competing.Error().code);
+        }
+        runtime = line;
+        return std::string();
+    }));
+    ASSERT_EQ(Status::Compliant, RemediateAuditdWatch(params, indicators, context).Value());
+    EXPECT_EQ(Status::Compliant, RemediateAuditdWatch(params, indicators, context).Value());
+    EXPECT_EQ(0, removals);
+    EXPECT_EQ(line, runtime);
 }
 
 TEST_F(AuditdWatchTest, PreservesPreexistingSourceOnRuntimeFailure)
