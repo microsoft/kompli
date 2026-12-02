@@ -141,10 +141,11 @@ protected:
                 {
                     names += (names.empty() ? "" : ", ") + name;
                 }
-                return "0 " + names + (debconfNoNewline ? "" : "\n");
+                return "  0 " + names + (debconfNoNewline ? "" : "\n");
             }
             if (command.find("SET libpam-runtime/profiles") != std::string::npos)
             {
+                EXPECT_NE(std::string::npos, command.find("'SET libpam-runtime/profiles unix'"));
                 debianProfiles = {"unix"};
                 return std::string("0 value set\n");
             }
@@ -694,10 +695,14 @@ TEST_F(PasswordPolicyOptionTest, RejectsIncompleteContinuationAndNul)
     for (const auto& contents : {std::string("password required pam_pwquality.so \\\n"), std::string("password required pam_pwquality.so \\"),
              std::string("password required pam_pwquality.so") + std::string(1, '\0') + " minlen=8\n"})
     {
-        std::ofstream(pam) << contents;
+        const std::string prefix = "# header\n";
+        std::ofstream(pam) << prefix << contents;
         auto result = RemediatePasswordPolicyOption(params, indicators, context);
         ASSERT_FALSE(result.HasValue());
         EXPECT_EQ(result.Error().code, EINVAL);
+        const auto nul = contents.find('\0');
+        const auto offset = prefix.size() + (nul == std::string::npos ? 0 : nul);
+        EXPECT_NE(std::string::npos, result.Error().message.find("line 2, byte offset " + std::to_string(offset)));
         ExpectFile("# password policy\nminlen = 8\n");
     }
 }
@@ -794,6 +799,16 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, UnconfiguredElHistoryUsesInlineOption
     EXPECT_EQ(result.Value(), Status::Compliant);
     EXPECT_EQ(-1, access(config.c_str(), F_OK));
     EXPECT_NE(Read(pamDirectory + "/system-auth").Value().find("pam_pwhistory.so use_authtok remember=24"), std::string::npos);
+
+    const auto path = pamDirectory + "/system-auth";
+    const auto valid = Read(path).Value();
+    for (const auto& malformed : {"remember", "remember="})
+    {
+        std::ofstream(path) << std::regex_replace(valid, std::regex("remember=24"), malformed);
+        auto audit = AuditPasswordPolicyOption(params, indicators, context);
+        ASSERT_TRUE(audit.HasValue()) << audit.Error().message;
+        EXPECT_EQ(Status::NonCompliant, audit.Value());
+    }
 }
 
 TEST_F(PasswordPolicyOptionTest, RejectsNssProviderDriftBeforeActivatingCopiedProfile)
@@ -823,10 +838,15 @@ TEST_F(PasswordPolicyOptionTest, FailedManagedSelectionRestoresUnselectedStateAn
 TEST_F(PasswordPolicyOptionTest, ManagedSelectionSurfacesVendorRollbackFailureAndRestoresSnapshots)
 {
     ManagedAuthselectFixture();
+    const auto database = context.GetSpecialFilePath("/etc/dconf/db/distro");
+    const std::string bytes("db\0tail", 7);
+    std::ofstream(database, std::ios::binary) << bytes;
+    EXPECT_CALL(context, GetFileContents(database)).Times(0);
     selectFails = rollbackFails = true;
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_NE(result.Error().message.find("rollback failed"), std::string::npos);
+    EXPECT_EQ(bytes, Read(database).Value());
     EXPECT_EQ(Read(pamDirectory + "/system-auth").Value(), initialStack);
 }
 
@@ -887,6 +907,30 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, DebianProfileSelectionAcceptsTrimmedC
     EXPECT_EQ(Status::Compliant, result.Value());
 }
 
+TEST_F(PrivilegedPasswordPolicyOptionTest, DebianAuditRefusesUninspectedAccountInclude)
+{
+    ManagedDebianFixture();
+    auto applied = RemediatePasswordPolicyOption(params, indicators, context);
+    ASSERT_TRUE(applied.HasValue()) << applied.Error().message;
+    const auto path = pamDirectory + "/common-account";
+    const auto valid = Read(path).Value();
+    std::ofstream(path) << "account include other\n" << valid;
+    auto result = AuditPasswordPolicyOption(params, indicators, context);
+    EXPECT_FALSE(result.HasValue() && result.Value() == Status::Compliant);
+}
+
+TEST_F(PasswordPolicyOptionTest, RejectsShortDebconfSelectionResponses)
+{
+    ManagedDebianFixture();
+    for (const auto& reply : {"", "0"})
+    {
+        EXPECT_CALL(context, ExecuteCommand(testing::HasSubstr("GET libpam-runtime/profiles"))).WillRepeatedly(Return(std::string(reply)));
+        auto result = RemediatePasswordPolicyOption(params, indicators, context);
+        ASSERT_FALSE(result.HasValue());
+        EXPECT_NE(std::string::npos, result.Error().message.find("debconf PAM profile selection"));
+    }
+}
+
 TEST_F(PrivilegedPasswordPolicyOptionTest, PreservesStockUbuntuSessionUmaskInsideFallbackBlocks)
 {
     ManagedDebianFixture();
@@ -915,6 +959,18 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, AuthselectFaillockInlinePolicyDoesNot
     ASSERT_TRUE(result.HasValue()) << result.Error().message;
     EXPECT_EQ(Status::Compliant, result.Value());
     EXPECT_NE(Read(pamDirectory + "/system-auth").Value().find("pam_faillock.so preauth deny=3"), std::string::npos);
+}
+
+TEST_F(PrivilegedPasswordPolicyOptionTest, FiniteUnlockDurationDoesNotSatisfyPermanentLockout)
+{
+    ManagedAuthselectFixture();
+    params.option = "unlock_time";
+    params.value = "0";
+    std::ofstream(config) << "unlock_time = 900\n";
+    auto result = RemediatePasswordPolicyOption(params, indicators, context);
+    ASSERT_TRUE(result.HasValue()) << result.Error().message;
+    EXPECT_EQ(Status::Compliant, result.Value());
+    EXPECT_NE(std::string::npos, Read(pamDirectory + "/system-auth").Value().find("unlock_time=0"));
 }
 
 TEST_F(PasswordPolicyOptionTest, DebianFaillockRejectsAdminChangesBeforeGeneratingProfiles)
@@ -1119,9 +1175,23 @@ TEST_F(PasswordPolicyOptionTest, RejectsLockoutBypassAndMissingFailureOrResetPat
     }
 }
 
+TEST_F(PasswordPolicyOptionTest, RejectsUninspectedIncludesInLockoutGroups)
+{
+    AuthselectFixture();
+    const auto valid = activatedStack;
+    for (const auto& directive : {"auth include other", "-account substack other"})
+    {
+        activatedStack = std::string(directive) + "\n" + valid;
+        auto result = RemediatePasswordPolicyOption(params, indicators, context);
+        ASSERT_FALSE(result.HasValue());
+        EXPECT_EQ(originalSelection, selection);
+    }
+}
+
 TEST_F(PasswordPolicyOptionTest, RejectsHistoryBypassAndMissingTokenSharing)
 {
     for (const auto& stack : {"password sufficient pam_unix.so use_authtok\npassword required pam_pwhistory.so use_authtok\n",
+             "password include other\npassword required pam_pwhistory.so use_authtok\npassword sufficient pam_unix.so use_authtok\n",
              "password optional pam_pwhistory.so use_authtok\npassword sufficient pam_unix.so use_authtok\n",
              "password required pam_pwhistory.so\npassword sufficient pam_unix.so use_authtok\n",
              "password required pam_pwhistory.so use_authtok\npassword sufficient pam_unix.so\n"})
