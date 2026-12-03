@@ -153,6 +153,7 @@ protected:
     void SetUp() override
     {
         mIndicators.Push("SysctlValue");
+        mContext.SetSpecialFilePath("/proc/sys", mContext.GetTempdirPath());
     }
 };
 
@@ -409,7 +410,6 @@ protected:
         SysctlValueTest::SetUp();
         runtimePath = mContext.MakeTempfile("1\n");
         configPath = mContext.GetTempdirPath() + "/99-zz-kompli-net.ipv4.ip_forward.conf";
-        mContext.SetSpecialFilePath("/proc/sys", mContext.GetTempdirPath());
         mContext.SetSpecialFilePath("/proc/sys/net/ipv4/ip_forward", runtimePath);
         mContext.SetSpecialFilePath("/etc/sysctl.d/99-zz-kompli-net.ipv4.ip_forward.conf", configPath);
         EXPECT_CALL(mContext, GetFileContents(runtimePath)).WillRepeatedly(::testing::Invoke([this](const std::string&) {
