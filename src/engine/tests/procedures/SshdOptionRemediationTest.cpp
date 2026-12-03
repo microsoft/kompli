@@ -70,14 +70,14 @@ protected:
     Result<std::string> Execute(const std::string& command)
     {
         commands.push_back(command);
-        if (command == "sshd -T" || command == "sshd -T 2>&1")
+        if (command == "/usr/sbin/sshd -T" || command == "/usr/sbin/sshd -T 2>&1")
         {
             const auto prefix =
                 "# kompli: explicit global SSH option\n" + params.option.items.front() + " " + params.remediationValue.ValueOr("") + "\n";
             const bool updated = Read(config).Value().find(prefix) == 0;
             return params.option.items.front() + " " + (updated && !failEffective ? params.remediationValue.Value() : effectiveValue) + "\n";
         }
-        if (command == "sshd -t")
+        if (command == "/usr/sbin/sshd -t")
         {
             if (++syntaxCalls == failSyntax)
             {
@@ -241,6 +241,38 @@ TEST_F(SshdOptionRemediationTest, ChecksWildcardAndRelativeIncludes)
     ExpectRefusal();
 }
 
+TEST_F(SshdOptionRemediationTest, AcceptsOverlappingWildcardAndExplicitInclude)
+{
+    const auto directory = context.GetTempdirPath() + "/sshd_config.d";
+    ASSERT_EQ(0, mkdir(directory.c_str(), 0700));
+    const auto included = directory + "/50-security.conf";
+    std::ofstream(included) << "PermitRootLogin yes\n";
+    std::ofstream(config) << "Include " << directory << "/*.conf\nInclude " << included << "\n" << original;
+    auto result = RemediateSshdOption(params, indicators, context);
+    ASSERT_TRUE(result.HasValue()) << result.Error().message;
+    EXPECT_EQ("PermitRootLogin no\n", Read(included).Value());
+    EXPECT_EQ(1, reloadCalls);
+}
+
+TEST_F(SshdOptionRemediationTest, RejectsActiveIncludeCycle)
+{
+    const auto included = context.MakeTempfile("Include " + config + "\n");
+    original = "Include " + included + "\n" + original;
+    std::ofstream(config) << original;
+    ExpectRefusal();
+    EXPECT_EQ(0, syntaxCalls);
+}
+
+TEST_F(SshdOptionRemediationTest, NormalizesMixedCaseRemediationOption)
+{
+    auto requested = params;
+    requested.option.items.front() = "PermitRootLogin";
+    auto result = RemediateSshdOption(requested, indicators, context);
+    ASSERT_TRUE(result.HasValue()) << result.Error().message;
+    EXPECT_EQ(0U, Read(config).Value().find("# kompli: explicit global SSH option\npermitrootlogin no\n"));
+    EXPECT_EQ(1, reloadCalls);
+}
+
 TEST_F(SshdOptionRemediationTest, TreatsMissingIncludeDirectoryAsNoMatches)
 {
     context.SetSpecialFilePath("/etc/ssh/sshd_config.d/*.conf", context.GetTempdirPath() + "/absent.d/*.conf");
@@ -346,7 +378,7 @@ TEST_F(SshdOptionRemediationTest, RefusesCustomStartupAndInactiveServices)
 TEST_F(SshdOptionRemediationTest, RollbackRetainsIdenticalBytesOnAdministratorReplacementInode)
 {
     std::string replacementBytes;
-    EXPECT_CALL(context, ExecuteCommand("sshd -t")).WillOnce(testing::Return(std::string())).WillOnce([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(context, ExecuteCommand("/usr/sbin/sshd -t")).WillOnce(testing::Return(std::string())).WillOnce([&](const std::string&) -> Result<std::string> {
         replacementBytes = Read(config).Value();
         const auto replacement = context.MakeTempfile(replacementBytes);
         EXPECT_EQ(0, rename(replacement.c_str(), config.c_str()));
@@ -560,7 +592,7 @@ TEST_F(SshdOptionRemediationTest, RestoresOwnedSourceWhenAnotherSourceChangedCon
     const auto included = context.MakeTempfile("PermitRootLogin yes\n");
     original = "Include " + included + "\n" + original;
     std::ofstream(config) << original;
-    EXPECT_CALL(context, ExecuteCommand("sshd -t")).WillOnce([&](const std::string&) {
+    EXPECT_CALL(context, ExecuteCommand("/usr/sbin/sshd -t")).WillOnce([&](const std::string&) {
         std::ofstream(included) << "# concurrent update\n";
         return std::string();
     });

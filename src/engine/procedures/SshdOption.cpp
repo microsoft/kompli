@@ -137,7 +137,7 @@ Result<std::vector<std::string>> GetAllMatches(ContextInterface& context)
 }
 Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& context, const std::string& extraConfig, const std::string& matchContext)
 {
-    std::string sshdCommand = "sshd -T";
+    std::string sshdCommand = "/usr/sbin/sshd -T";
     if (!extraConfig.empty())
     {
         sshdCommand = sshdCommand + " " + extraConfig;
@@ -514,9 +514,25 @@ Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& i
 
 namespace
 {
-Result<bool> CheckSshdSources(const std::string& path, ContextInterface& context, std::map<std::string, AtomicFileSnapshot>& sources)
+struct GlobMatches
 {
-    if (sources.size() >= 64 || sources.count(path))
+    glob_t value{};
+    GlobMatches() = default;
+    GlobMatches(const GlobMatches&) = delete;
+    GlobMatches& operator=(const GlobMatches&) = delete;
+    ~GlobMatches()
+    {
+        globfree(&value);
+    }
+};
+
+Result<bool> CheckSshdSources(const std::string& path, ContextInterface& context, std::map<std::string, AtomicFileSnapshot>& sources, std::set<std::string>& active)
+{
+    if (active.count(path))
+        return Error("Recursive SSH configuration include; no changes made", ENOTSUP);
+    if (sources.count(path))
+        return true;
+    if (sources.size() >= 64)
     {
         return Error("SSH configuration includes are recursive or exceed 64 files; no changes made", ENOTSUP);
     }
@@ -526,6 +542,7 @@ Result<bool> CheckSshdSources(const std::string& path, ContextInterface& context
         return snapshot.Error();
     }
     const auto source = sources.emplace(path, std::move(snapshot).Value()).first;
+    active.insert(path);
     std::istringstream lines(source->second.contents);
     std::string line;
     while (std::getline(lines, line))
@@ -567,27 +584,25 @@ Result<bool> CheckSshdSources(const std::string& path, ContextInterface& context
                 pattern = "/etc/ssh/" + pattern;
             }
             pattern = context.GetSpecialFilePath(pattern);
-            glob_t matches{};
+            GlobMatches matches;
             // Like sshd, a missing Include directory matches nothing; other read errors abort.
             const auto code = glob(
-                pattern.c_str(), 0, [](const char*, int error) { return (error == ENOENT || error == ENOTDIR) ? 0 : 1; }, &matches);
+                pattern.c_str(), 0, [](const char*, int error) { return (error == ENOENT || error == ENOTDIR) ? 0 : 1; }, &matches.value);
             if (code != 0 && code != GLOB_NOMATCH)
             {
-                globfree(&matches);
                 return Error("Cannot enumerate SSH Include: " + pattern, EIO);
             }
-            for (size_t i = 0; i < matches.gl_pathc; ++i)
+            for (size_t i = 0; i < matches.value.gl_pathc; ++i)
             {
-                auto checked = CheckSshdSources(matches.gl_pathv[i], context, sources);
+                auto checked = CheckSshdSources(matches.value.gl_pathv[i], context, sources, active);
                 if (!checked.HasValue())
                 {
-                    globfree(&matches);
                     return checked.Error();
                 }
             }
-            globfree(&matches);
         }
     }
+    active.erase(path);
     return true;
 }
 
@@ -742,9 +757,12 @@ Result<std::string> SshdReloadService(ContextInterface& context)
         {
             return startup.Error();
         }
-        const auto argvStart = startup.Value().find("argv[]=");
-        const auto argv =
-            argvStart == std::string::npos ? "" : TrimWhiteSpaces(startup.Value().substr(argvStart + 7, startup.Value().find(';', argvStart) - argvStart - 7));
+        const std::string argvPrefix = "argv[]=";
+        const auto marker = startup.Value().find(argvPrefix);
+        if (marker == std::string::npos)
+            return Error("Missing SSH service startup arguments; no changes made", ENOTSUP);
+        const auto argvStart = marker + argvPrefix.size();
+        const auto argv = TrimWhiteSpaces(startup.Value().substr(argvStart, startup.Value().find(';', argvStart) - argvStart));
         if (startup.Value().find("path=/usr/sbin/sshd ;") == std::string::npos || argv != "/usr/sbin/sshd -D")
         {
             return Error("Nonstandard SSH service startup requires review; no changes made", ENOTSUP);
@@ -847,12 +865,15 @@ Result<bool> ValidateSshdTarget(const SshdOptionParams& params)
 }
 } // namespace
 
-Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTree& indicators, ContextInterface& context)
+Result<Status> RemediateSshdOption(const SshdOptionParams& requested, IndicatorsTree& indicators, ContextInterface& context)
 {
-    if (!params.remediationValue.HasValue() || params.mode.Value() != SshdOptionMode::Regular)
+    if (!requested.remediationValue.HasValue() || requested.mode.Value() != SshdOptionMode::Regular)
     {
-        return AuditSshdOption(params, indicators, context);
+        return AuditSshdOption(requested, indicators, context);
     }
+    auto params = requested;
+    for (auto& option : params.option.items)
+        option = ToLower(option);
     auto valid = ValidateSshdTarget(params);
     if (!valid.HasValue())
     {
@@ -879,7 +900,8 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
     }
     const auto path = context.GetSpecialFilePath("/etc/ssh/sshd_config");
     std::map<std::string, AtomicFileSnapshot> sources;
-    auto inspected = CheckSshdSources(path, context, sources);
+    std::set<std::string> active;
+    auto inspected = CheckSshdSources(path, context, sources, active);
     if (!inspected.HasValue())
     {
         return inspected.Error();
@@ -916,7 +938,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
     }
     if (changes.empty() && before.Value() == Status::Compliant)
         return indicators.Compliant("SSH effective value and global declarations already satisfy the explicit target");
-    auto syntax = context.ExecuteCommand("sshd -t");
+    auto syntax = context.ExecuteCommand("/usr/sbin/sshd -t");
     if (!syntax.HasValue())
     {
         return syntax.Error();
@@ -940,7 +962,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
         }
         if (reloadAttempted)
         {
-            auto checked = context.ExecuteCommand("sshd -t");
+            auto checked = context.ExecuteCommand("/usr/sbin/sshd -t");
             if (!checked.HasValue())
             {
                 return Error(failure.message + "; restored SSH configuration validation failed: " + checked.Error().message, checked.Error().code);
@@ -965,7 +987,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& params, IndicatorsTre
         }
         ++installed;
     }
-    syntax = context.ExecuteCommand("sshd -t");
+    syntax = context.ExecuteCommand("/usr/sbin/sshd -t");
     if (!syntax.HasValue())
     {
         return rollback(syntax.Error());
