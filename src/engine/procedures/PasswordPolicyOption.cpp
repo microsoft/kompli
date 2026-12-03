@@ -34,12 +34,20 @@ struct OptionRange
     int maximum;
 };
 
+// Kompli caps pwquality counts and lockout duration; these are not module-wide maxima.
+constexpr int MaxQualityCount = 1024;
+constexpr int MaxLockoutSeconds = 7 * 24 * 60 * 60;
+constexpr int MaxFailedAttempts = 65535;    // Keep requested failure counts representable in 16 bits.
+constexpr int MaxRememberedPasswords = 400; // Kompli's interoperability cap on stored passwords per user.
+
 Result<bool> Validate(const PasswordPolicyOptionParams& params)
 {
     static const std::map<std::string, std::map<std::string, OptionRange>> ranges = {
-        {"pwquality", {{"minlen", {6, 1024}}, {"difok", {1, 1024}}, {"maxrepeat", {1, 1024}}, {"maxsequence", {1, 1024}}, {"enforce_for_root", {0, 0}}}},
-        {"faillock", {{"deny", {1, 65535}}, {"unlock_time", {0, 604800}}, {"root_unlock_time", {1, 604800}}, {"even_deny_root", {0, 0}}}},
-        {"pwhistory", {{"remember", {1, 400}}, {"enforce_for_root", {0, 0}}}},
+        {"pwquality", {{"minlen", {6, MaxQualityCount}}, {"difok", {1, MaxQualityCount}}, {"maxrepeat", {1, MaxQualityCount}},
+                          {"maxsequence", {1, MaxQualityCount}}, {"enforce_for_root", {0, 0}}}},
+        {"faillock", {{"deny", {1, MaxFailedAttempts}}, {"unlock_time", {0, MaxLockoutSeconds}}, {"root_unlock_time", {1, MaxLockoutSeconds}},
+                         {"even_deny_root", {0, 0}}}},
+        {"pwhistory", {{"remember", {1, MaxRememberedPasswords}}, {"enforce_for_root", {0, 0}}}},
     };
     const auto policy = ranges.find(params.policy);
     if (policy == ranges.end())
@@ -753,7 +761,7 @@ bool MeetsTarget(const std::string& actual, const PasswordPolicyOptionParams& pa
     {
         return value.Value() > 0 && value.Value() <= target.Value();
     }
-    return value.Value() >= target.Value() && (params.policy != "pwhistory" || value.Value() <= 400);
+    return value.Value() >= target.Value() && (params.policy != "pwhistory" || value.Value() <= MaxRememberedPasswords);
 }
 
 bool Matches(const std::string& line, const PasswordPolicyOptionParams& params)
@@ -1360,9 +1368,10 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     }
     // A kompli-preserved selection is updated in place; copying it again would
     // accumulate custom profiles on every remediated option.
-    const std::string managedPrefix = "custom/kompli-preserved-";
+    const std::string customPrefix = "custom/";
+    const std::string managedPrefix = customPrefix + "kompli-preserved-";
     const bool reuseManaged = base.compare(0, managedPrefix.size(), managedPrefix) == 0;
-    const auto profile = reuseManaged ? base : "custom/" + transaction.backup;
+    const auto profile = reuseManaged ? base : customPrefix + transaction.backup;
     if (!reuseManaged)
     {
         const auto candidate = context.GetSpecialFilePath("/etc/authselect/custom") + "/" + transaction.backup;
@@ -1377,7 +1386,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     }
     if (reuseManaged)
     {
-        const auto directory = context.GetSpecialFilePath("/etc/authselect/custom") + "/" + base.substr(7);
+        const auto directory = context.GetSpecialFilePath("/etc/authselect/custom") + "/" + base.substr(customPrefix.size());
         for (const auto& name : {"system-auth", "password-auth"})
         {
             const auto path = directory + "/" + name;
@@ -1983,7 +1992,12 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
     }
     else
     {
-        int firstPriority = -1025;
+        // pam-auth-update sorts descending. Reserve both ends of the auth provider range,
+        // and give the additional account reset a low priority to run after account checks.
+        constexpr int PreauthPriority = 1024;
+        constexpr int AuthfailPriority = -1024;
+        constexpr int AccountResetPriority = -1048576;
+        int firstPriority = AuthfailPriority - 1;
         std::string firstProfile;
         for (const auto& name : selections->names)
         {
@@ -1996,8 +2010,8 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
             const auto end = profile->find('\n', priority);
             auto number = priority == std::string::npos ? Result<int>(Error("Missing profile priority", EINVAL)) :
                                                           TryStringToInt(TrimWhiteSpaces(profile->substr(priority + 9, end - priority - 9)));
-            if (profile->find("Auth-Type: Primary") != std::string::npos && (!number.HasValue() || number.Value() >= 1024 || number.Value() <= -1024) &&
-                name.find("kompli-faillock-") != 0)
+            if (profile->find("Auth-Type: Primary") != std::string::npos &&
+                (!number.HasValue() || number.Value() >= PreauthPriority || number.Value() <= AuthfailPriority) && name.find("kompli-faillock-") != 0)
             {
                 return Error("Installed provider priority conflicts with Debian faillock boundaries", ENOTSUP);
             }
@@ -2030,14 +2044,17 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
         }
         const std::map<std::string, std::string> profiles = {
             {"kompli-faillock-preauth",
-                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock preauth and account reset\nDefault: no\nPriority: 1024\n"
-                "Auth-Type: Primary\nAuth:\n\trequisite pam_faillock.so preauth\n"},
+                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock preauth and account reset\nDefault: no\nPriority: " + std::to_string(PreauthPriority) +
+                    "\n"
+                    "Auth-Type: Primary\nAuth:\n\trequisite pam_faillock.so preauth\n"},
             {"kompli-faillock-authfail",
-                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock authentication failures\nDefault: no\nPriority: -1024\n"
-                "Auth-Type: Primary\nAuth:\n\trequired pam_faillock.so authfail\n"},
+                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock authentication failures\nDefault: no\nPriority: " + std::to_string(AuthfailPriority) +
+                    "\n"
+                    "Auth-Type: Primary\nAuth:\n\trequired pam_faillock.so authfail\n"},
             {"kompli-faillock-reset",
-                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock successful account reset\nDefault: no\nPriority: -1048576\n"
-                "Account-Type: Additional\nAccount:\n\trequired pam_faillock.so\n"}};
+                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock successful account reset\nDefault: no\nPriority: " + std::to_string(AccountResetPriority) +
+                    "\n"
+                    "Account-Type: Additional\nAccount:\n\trequired pam_faillock.so\n"}};
         for (const auto& profile : profiles)
         {
             const auto path = context.GetSpecialFilePath("/usr/share/pam-configs/" + profile.first);
