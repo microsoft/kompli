@@ -311,7 +311,6 @@ Inside a `remediate` tree, procedures without a remediation handler and anything
 under `not` are audited. `SCE` has an explicit remediation stub that always
 reports non-compliance without executing a script.
 
-<<<<<<< HEAD
 ### Explicit SSH option remediation
 
 `SshdOption` remains audit-only unless `remediationValue` supplies an explicit
@@ -349,7 +348,7 @@ reload the original configuration. Both writing and restoration check the expect
 inode and bytes; detected conflicts are reported and the new contents retained.
 The final rename is not a compare-and-swap against noncooperating external writers.
 No user/group allowlists or cryptographic policy are generated.
-=======
+
 `SysctlValue` remediation accepts a literal value, optionally surrounded by
 `^` and `$`. With `runtimeOnly: true` it updates only the selected `/proc/sys`
 entry. Otherwise it also atomically maintains
@@ -374,7 +373,6 @@ audit reads the selected `.conf` files directly. It preserves directory priority
 basename masking, lexical filename ordering, and `/dev/null` masks. Legacy
 `sysctl.conf` is read only when a selected sysctl.d symlink includes it. Other
 command failures and unreadable configuration sources remain explicit errors.
->>>>>>> origin/main
 
 ### Audit entries (`audit{RuleName}`)
 
