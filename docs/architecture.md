@@ -305,6 +305,117 @@ Desired objects (`MmiSet`). The value is a human-readable, space-separated key-v
 
 Desired objects (`MmiSet`). Same key-value format as init entries. Triggers execution of the remediation procedure for the rule with the supplied parameter values.
 
+A rule without a `remediate` object is audit-only: the request evaluates its
+`audit` tree in audit mode and reports the result without changing the system.
+Inside a `remediate` tree, procedures without a remediation handler and anything
+under `not` are audited. `SCE` has an explicit remediation stub that always
+reports non-compliance without executing a script.
+
+### Explicit SSH option remediation
+
+`SshdOption` remains audit-only unless `remediationValue` supplies an explicit
+literal target. The first slice supports `maxauthtries`, `logingracetime`,
+`maxstartups` (`10:30:60`), `disableforwarding`, `permitrootlogin`,
+`gssapiauthentication`, `clientaliveinterval`, and `clientalivecountmax`.
+Boolean targets only harden the setting; numeric targets have bounded positive
+ranges. The target must satisfy the original audit predicate, including customer
+overrides, before any write. Values are never inferred from regular expressions.
+
+Already-compliant rules and stricter compliant numeric values are not changed.
+For a required change, the main
+configuration must be a regular, non-hardlinked file. All includes are inspected
+with bounded traversal; conditional `Match` blocks, quoted include paths,
+continued lines, custom startup options, and nonstandard/inactive services are
+refused for administrator review. Existing `Match` semantics are not rewritten.
+The writer prepends an explicit global setting before includes when the
+effective value needs changing. It replaces only selected global declarations
+whose own value fails the audit predicate in the main file and included files,
+preserving declarations the audit accepts (for example a customer-allowed
+`prohibit-password`), unrelated content, comments, and metadata. This also
+handles a compliant effective boolean whose ignored contradictory declarations
+still fail the complete benchmark audit. Every changed source must be regular
+and non-hardlinked.
+
+The original configuration and then the candidate are checked with `sshd -t`;
+the candidate's effective value is checked through the existing audit before
+reloading the active standard `ssh.service` or `sshd.service`. The unit definition
+alone is insufficient: remediation checks the live `MainPID` executable and
+NUL-separated arguments in procfs. Only `/usr/sbin/sshd -D` is supported;
+unreadable arguments and rewritten process titles are refused. Reload retains
+existing sessions. Validation failures restore all modified sources without reload.
+A failed reload attempts to restore the sources this transaction installed and
+reload the original configuration. Both writing and restoration check the expected
+inode and bytes; detected conflicts are reported and the new contents retained.
+The final rename is not a compare-and-swap against noncooperating external writers.
+No user/group allowlists or cryptographic policy are generated.
+
+`AuditdRules` reports malformed search, exclusion, and required-option regexes
+as evaluation errors, not as noncompliance. Legacy distinct-option source
+patterns must be lowered to supported regex syntax during payload generation.
+
+`AuditdWatch` remediates only an explicit literal path and permission set.
+The target and `/etc/audit/rules.d` must already exist, auditing must be enabled
+with a running daemon, and changes require mutable kernel audit state. The
+effective `auditd.service` must either have a single `ExecStartPost` command
+invoking `/sbin/augenrules --load` or `/usr/sbin/augenrules --load`, or explicitly
+require/want the vendor `augenrules.service` or `audit-rules.service`. A vendor
+loader must be a loaded oneshot, ordered after auditd, with that same single
+`augenrules --load` command. Ambiguous or other startup arrangements are refused,
+not inferred. These checks do not execute the loader. An already-compliant
+immutable system is left untouched.
+
+The handler creates a mode-0600
+`70-kompli-watch-<hex-path>-<permissions>.rules` source when no matching source
+exists and adds only the selected runtime watch, using the reserved
+`kompli_watch` key. It reuses matching administrator watches without changing
+them. Different permissions, syscall-form equivalents, audit suppression,
+scoped deletion, and disabled-audit directives require administrator review.
+Only visible `.rules` sources count toward persistence, as with augenrules.
+Unreadable or unsafe source files are errors. Permissions must be a nonempty
+subset in `rwxa` order; paths are limited to 96 safe literal characters.
+
+It does not create missing watch targets, compile or overwrite `audit.rules`,
+restart auditd, invoke a global rule load/flush, or set immutable mode.
+Remediation holds an advisory lock on the rules directory from inspection through
+rollback; a competing Kompli invocation can retry if the lock is busy. This lock
+does not serialize unrelated administrator commands. If a failed add leaves a
+matching runtime rule, ownership is uncertain: the watch is retained and the
+ambiguity is reported. Verification checks runtime and persistent sources. Failure removes only a
+newly added owned watch and a newly created unchanged managed file; rollback
+failures and concurrent changes are reported explicitly. Existing rules and
+other successfully remediated leaves are not part of a global transaction.
+
+Generated payloads guard optional `/etc/pam.conf` and `/etc/gshadow` watches with
+audit-only file-absence branches, in both audit and remediation. An absent
+optional file skips only its watch without creating PAM configuration or a
+group-password database; existing files still require their watches. The native writer itself retains
+its existing-target requirement.
+
+`SysctlValue` remediation accepts a literal value, optionally surrounded by
+`^` and `$`. With `runtimeOnly: true` it updates only the selected `/proc/sys`
+entry. Otherwise it also atomically maintains
+`/etc/sysctl.d/99-zz-kompli-<sysctlName>.conf`; persistent names must use dotted
+notation. The name sorts after stock late files such as `99-sysctl.conf` (the
+`/etc/sysctl.conf` link) and `99-cloudimg-*.conf`, so the managed value wins
+over them. The configuration directory must already exist. Other administrator
+files and unrelated runtime keys are not changed. The handler verifies the
+existing runtime-and-persistence audit and rolls back both changes if writing
+or verification fails, including when a later-precedence file overrides the
+managed setting. Missing runtime keys remain not applicable. Regex alternatives
+are audit-only: the handler does not guess which acceptable value to select.
+Surrounding whitespace in a remediation literal is rejected rather than silently
+changing the audit pattern. Kompli serializes sysctl remediation with an advisory
+lock on `/proc/sys`. Existing managed files are replaced only after their identity
+and contents match the original snapshot; rollback checks the installed candidate.
+These checks cannot make rename or unlink conditional on a final comparison
+against an external editor that does not participate in locking.
+
+On older systemd versions without `systemd-sysctl --cat-config`, the persistence
+audit reads the selected `.conf` files directly. It preserves directory priority,
+basename masking, lexical filename ordering, and `/dev/null` masks. Legacy
+`sysctl.conf` is read only when a selected sysctl.d symlink includes it. Other
+command failures and unreadable configuration sources remain explicit errors.
+
 ### Audit entries (`audit{RuleName}`)
 
 Reported objects (`MmiGet`). Triggers execution of the audit procedure. Returns a string that begins with `PASS` on success or contains a descriptive log on failure.

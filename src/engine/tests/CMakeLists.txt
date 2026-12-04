@@ -109,6 +109,7 @@ set(PROCEDURES
     procedures/AideAttributesTest.cpp
     procedures/AksCommandTest.cpp
     procedures/AuditdRulesTest.cpp
+    procedures/AuditdWatchTest.cpp
     procedures/NoShellAccountsLockedTest.cpp
     procedures/ApparmorProfileStateTest.cpp
     procedures/DconfValueTest.cpp
@@ -136,6 +137,7 @@ set(PROCEDURES
     procedures/RootPathSecurityTest.cpp
     procedures/SshKeyPermissionsTest.cpp
     procedures/SshdOptionTest.cpp
+    procedures/SshdOptionRemediationTest.cpp
     procedures/SysctlValueTest.cpp
     procedures/SystemAccountShellTest.cpp
     procedures/UniqueUserIdTest.cpp
