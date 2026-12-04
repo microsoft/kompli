@@ -133,6 +133,7 @@ set(PROCEDURES
     procedures/NoDuplicateEntriesTest.cpp
     procedures/NoWorldWritableFilesTest.cpp
     procedures/PasswordChangeDateTest.cpp
+    procedures/PasswordPolicyOptionTest.cpp
     procedures/NoUnownedFilesTest.cpp
     procedures/RootPathSecurityTest.cpp
     procedures/SshKeyPermissionsTest.cpp
@@ -214,6 +215,15 @@ target_link_libraries(kompli-engine-tests
 add_executable(result-allocation-test ResultAllocationTest.cpp)
 target_link_libraries(result-allocation-test PRIVATE GTest::gtest_main)
 gtest_discover_tests(result-allocation-test XML_OUTPUT_DIR ${GTEST_OUTPUT_DIR})
+
+# Exercise distribution PAM modules (including chrooted libcrypt) in a native
+# process without ASan interposition. Engine code stays in kompli-engine-tests.
+add_executable(pam-integration-test PamIntegrationTest.cpp ../TemporaryDirectory.cpp)
+target_include_directories(pam-integration-test PRIVATE .. ../../common/commonutils)
+target_compile_options(pam-integration-test PRIVATE -fno-sanitize=address)
+target_link_options(pam-integration-test PRIVATE -fno-sanitize=address)
+target_link_libraries(pam-integration-test PRIVATE GTest::gtest_main ${CMAKE_DL_LIBS})
+gtest_discover_tests(pam-integration-test XML_OUTPUT_DIR ${GTEST_OUTPUT_DIR})
 
 gtest_discover_tests(kompli-engine-tests
     XML_OUTPUT_DIR ${GTEST_OUTPUT_DIR}
