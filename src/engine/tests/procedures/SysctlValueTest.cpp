@@ -4,6 +4,7 @@
 #include "CommonUtils.h"
 #include "MockContext.h"
 
+#include <AtomicFile.h>
 #include <SysctlValue.h>
 #include <algorithm>
 #include <dirent.h>
@@ -12,6 +13,7 @@
 #include <iterator>
 #include <string.h>
 #include <string>
+#include <sys/file.h>
 #include <unistd.h>
 #include <vector>
 
@@ -151,6 +153,7 @@ protected:
     void SetUp() override
     {
         mIndicators.Push("SysctlValue");
+        mContext.SetSpecialFilePath("/proc/sys", mContext.GetTempdirPath());
     }
 };
 
@@ -448,6 +451,43 @@ TEST_F(SysctlValueRemediationTest, CreatesPersistentConfigurationAndConverges)
     EXPECT_EQ(audit.Value(), Status::Compliant);
 }
 
+TEST_F(SysctlValueRemediationTest, StaleSnapshotCannotOverwriteAdministratorEdit)
+{
+    std::ofstream(configPath) << "original";
+    auto snapshot = Kompli::ReadAtomicFileSnapshot(configPath);
+    ASSERT_TRUE(snapshot.HasValue());
+    std::ofstream(configPath) << "administrator edit";
+    struct stat installed
+    {
+    };
+    auto written = Kompli::ReplaceFileContentsAtomicIfUnchanged(configPath, "candidate", snapshot->metadata, snapshot->contents, &installed);
+    ASSERT_FALSE(written.HasValue());
+    EXPECT_EQ(EAGAIN, written.Error().code);
+    ExpectFile(configPath, "administrator edit");
+}
+
+TEST_F(SysctlValueRemediationTest, RejectsSurroundingLiteralWhitespace)
+{
+    params.value = Pattern::Make("^ 1 $").Value();
+    auto result = RemediateSysctlValue(params, mIndicators, mContext);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(ENOTSUP, result.Error().code);
+    ExpectFile(runtimePath, "1\n");
+    EXPECT_NE(0, access(configPath.c_str(), F_OK));
+}
+
+TEST_F(SysctlValueRemediationTest, CompetingRemediationDoesNotMutate)
+{
+    std::unique_ptr<DIR, int (*)(DIR*)> lock(opendir(mContext.GetTempdirPath().c_str()), closedir);
+    ASSERT_TRUE(lock);
+    ASSERT_EQ(0, flock(dirfd(lock.get()), LOCK_EX | LOCK_NB));
+    auto result = RemediateSysctlValue(params, mIndicators, mContext);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(EWOULDBLOCK, result.Error().code);
+    ExpectFile(runtimePath, "1\n");
+    EXPECT_NE(0, access(configPath.c_str(), F_OK));
+}
+
 TEST_F(SysctlValueRemediationTest, RepairsPersistenceOnlyWithoutRewritingRuntime)
 {
     std::ofstream(runtimePath) << "0\n";
@@ -509,6 +549,26 @@ TEST_F(SysctlValueRemediationTest, LaterPrecedenceConflictRestoresExistingManage
     EXPECT_EQ(result.Value(), Status::NonCompliant);
     ExpectFile(runtimePath, "1\n");
     ExpectFile(configPath, original);
+}
+
+TEST_F(SysctlValueRemediationTest, RollbackPreservesEditedOrLinkedNewConfiguration)
+{
+    const auto alias = configPath + ".link";
+    for (const bool hardlink : {false, true})
+    {
+        EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillOnce(::testing::Invoke([&](const std::string&) -> Result<std::string> {
+            if (hardlink)
+                EXPECT_EQ(0, link(configPath.c_str(), alias.c_str()));
+            else
+                std::ofstream(configPath) << "# administrator update\n";
+            return std::string("net.ipv4.ip_forward = 1\n");
+        }));
+        auto result = RemediateSysctlValue(params, mIndicators, mContext);
+        ASSERT_FALSE(result.HasValue());
+        EXPECT_NE(result.Error().message.find("changed before rollback"), std::string::npos);
+        ExpectFile(configPath, hardlink ? "# Managed by kompli\nnet.ipv4.ip_forward = 0\n" : "# administrator update\n");
+        ASSERT_EQ(0, unlink(configPath.c_str()));
+    }
 }
 
 TEST_F(SysctlValueRemediationTest, RollbackDoesNotOverwriteEditedExistingManagedFile)

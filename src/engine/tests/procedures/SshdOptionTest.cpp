@@ -22,11 +22,11 @@ using Kompli::SshdOptionParams;
 using Kompli::Status;
 using ::testing::Return;
 
-static const char sshdInitialCommand[] = "sshd -T 2>&1";
+static const char sshdInitialCommand[] = "/usr/sbin/sshd -T 2>&1";
 static const char hostnameCommand[] = "hostname";
 static const char hostAddressCommand[] = "hostname -I | cut -d ' ' -f1";
-static const char sshdSimpleCommand[] = "sshd -T";
-static const char sshdComplexCommand[] = "sshd -T -C user=root -C host=testhost -C addr=1.2.3.4";
+static const char sshdSimpleCommand[] = "/usr/sbin/sshd -T";
+static const char sshdComplexCommand[] = "/usr/sbin/sshd -T -C user=root -C host=testhost -C addr=1.2.3.4";
 static const char sshdSpecialOptionsOutput[] =
     "port 22\n"
     "maxstartups 10:30:60\n"
@@ -150,7 +150,7 @@ TEST_F(EnsureSshdOptionTest, CommandFailure)
     auto result = AuditSshdOption(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     ASSERT_TRUE(result.Error().message.find("Failed to get sshd options:") != std::string::npos);
-    ASSERT_TRUE(result.Error().message.find("Failed to execute sshd -T") != std::string::npos);
+    ASSERT_TRUE(result.Error().message.find("Failed to execute /usr/sbin/sshd -T") != std::string::npos);
 }
 
 TEST_F(EnsureSshdOptionTest, WithMatchGroupConfig)
@@ -832,9 +832,9 @@ static const char sshdConfigWithMatches[] =
     "Match Group admins\n"
     "Match Address 10.0.0.5/24\n"; // address truncated to 10.0.0.5
 
-static const char sshdMatchUserAliceCommand[] = "sshd -T -C user=alice";
-static const char sshdMatchGroupAdminsCommand[] = "sshd -T -C group=admins";
-static const char sshdMatchAddress10005Command[] = "sshd -T -C address=10.0.0.5";
+static const char sshdMatchUserAliceCommand[] = "/usr/sbin/sshd -T -C user=alice";
+static const char sshdMatchGroupAdminsCommand[] = "/usr/sbin/sshd -T -C group=admins";
+static const char sshdMatchAddress10005Command[] = "/usr/sbin/sshd -T -C address=10.0.0.5";
 
 static const char sshdMatchOutputPermitRootLoginNo[] =
     "permitrootlogin no\n"
@@ -1037,9 +1037,11 @@ static const char sshdConfigWithAadMatchUser[] =
     "Port 22\n"
     "Match User *@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?    # Added by aadsshlogin installer\n";
 
-static const char sshdMatchUserAadFirstPatternCommand[] = "sshd -T -C user=*@*";
-static const char sshdMatchUserAadSecondPatternCommand[] = "sshd -T -C user=\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
-static const char sshdMatchUserAadBrokenCommand[] = "sshd -T -C user=*@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
+static const char sshdMatchUserAadFirstPatternCommand[] = "/usr/sbin/sshd -T -C user=*@*";
+static const char sshdMatchUserAadSecondPatternCommand[] =
+    "/usr/sbin/sshd -T -C user=\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
+static const char sshdMatchUserAadBrokenCommand[] =
+    "/usr/sbin/sshd -T -C user=*@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
 
 TEST_F(EnsureSshdOptionTest, Match_UserPatternListWithComma_SplitsIntoOneContextPerPattern)
 {
@@ -1082,10 +1084,10 @@ TEST_F(EnsureSshdOptionTest, ReadExtraConfigs_AppendsExtraOptionsToSshdCommand)
         .WillOnce(Return(Result<std::string>("-Y")));
 
     // Initial probe command with 2>&1 (to detect match group logic) should include aggregated extra config flags
-    EXPECT_CALL(mContext, ExecuteCommand("sshd -T -oX -Y 2>&1")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteCommand("/usr/sbin/sshd -T -oX -Y 2>&1")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     // Final command (without 2>&1) to collect options also includes flags
-    EXPECT_CALL(mContext, ExecuteCommand("sshd -T -oX -Y")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteCommand("/usr/sbin/sshd -T -oX -Y")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
     params.option = {{"permitrootlogin"}};

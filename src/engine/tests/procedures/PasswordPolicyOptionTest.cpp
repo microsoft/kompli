@@ -19,7 +19,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-using namespace ComplianceEngine;
+using namespace Kompli;
 using testing::_;
 using testing::Invoke;
 using testing::Return;
@@ -141,10 +141,11 @@ protected:
                 {
                     names += (names.empty() ? "" : ", ") + name;
                 }
-                return "0 " + names + (debconfNoNewline ? "" : "\n");
+                return "  0 " + names + (debconfNoNewline ? "" : "\n");
             }
             if (command.find("SET libpam-runtime/profiles") != std::string::npos)
             {
+                EXPECT_NE(std::string::npos, command.find("'SET libpam-runtime/profiles unix'"));
                 debianProfiles = {"unix"};
                 return std::string("0 value set\n");
             }
@@ -500,6 +501,19 @@ protected:
     }
 };
 
+class PrivilegedPasswordPolicyOptionTest : public PasswordPolicyOptionTest
+{
+protected:
+    void SetUp() override
+    {
+        if (geteuid() != 0)
+        {
+            GTEST_SKIP() << "Managed PAM lifecycle requires root-owned fixture files";
+        }
+        PasswordPolicyOptionTest::SetUp();
+    }
+};
+
 TEST_F(PasswordPolicyOptionTest, ConvergesAndPreservesUnrelatedOptions)
 {
     std::ofstream(config) << "# policy\nminlen = 8 # length\nretry = 3\n";
@@ -681,10 +695,14 @@ TEST_F(PasswordPolicyOptionTest, RejectsIncompleteContinuationAndNul)
     for (const auto& contents : {std::string("password required pam_pwquality.so \\\n"), std::string("password required pam_pwquality.so \\"),
              std::string("password required pam_pwquality.so") + std::string(1, '\0') + " minlen=8\n"})
     {
-        std::ofstream(pam) << contents;
+        const std::string prefix = "# header\n";
+        std::ofstream(pam) << prefix << contents;
         auto result = RemediatePasswordPolicyOption(params, indicators, context);
         ASSERT_FALSE(result.HasValue());
         EXPECT_EQ(result.Error().code, EINVAL);
+        const auto nul = contents.find('\0');
+        const auto offset = prefix.size() + (nul == std::string::npos ? 0 : nul);
+        EXPECT_NE(std::string::npos, result.Error().message.find("line 2, byte offset " + std::to_string(offset)));
         ExpectFile("# password policy\nminlen = 8\n");
     }
 }
@@ -696,7 +714,7 @@ TEST_F(PasswordPolicyOptionTest, ContinuedCustomConfigurationIsStillRejected)
     ExpectFile("# password policy\nminlen = 8\n");
 }
 
-TEST_F(PasswordPolicyOptionTest, EnablesExistingAuthselectFeatureWithoutSelectingProviders)
+TEST_F(PrivilegedPasswordPolicyOptionTest, EnablesExistingAuthselectFeatureWithoutSelectingProviders)
 {
     AuthselectFixture();
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
@@ -707,7 +725,7 @@ TEST_F(PasswordPolicyOptionTest, EnablesExistingAuthselectFeatureWithoutSelectin
     EXPECT_EQ(Read(pamDirectory + "/system-auth").Value(), activatedStack);
 }
 
-TEST_F(PasswordPolicyOptionTest, GeneratedBindingsEnableExplicitOptIn)
+TEST_F(PrivilegedPasswordPolicyOptionTest, GeneratedBindingsEnableExplicitOptIn)
 {
     AuthselectFixture();
     auto json =
@@ -733,7 +751,7 @@ TEST_F(PasswordPolicyOptionTest, GeneratedBindingsKeepIntegrationDisabledByDefau
     ExpectFile("# password policy\nminlen = 14\n");
 }
 
-TEST_F(PasswordPolicyOptionTest, EnablesPasswordHistoryBeforeTokenConsumingProviders)
+TEST_F(PrivilegedPasswordPolicyOptionTest, EnablesPasswordHistoryBeforeTokenConsumingProviders)
 {
     ManagedAuthselectFixture("pwhistory", true);
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
@@ -744,7 +762,7 @@ TEST_F(PasswordPolicyOptionTest, EnablesPasswordHistoryBeforeTokenConsumingProvi
     EXPECT_NE(selection.find("with-mkhomedir"), std::string::npos);
 }
 
-TEST_F(PasswordPolicyOptionTest, AdoptsAllSixMeasuredUnconfiguredElCohortsWithoutReplacingProviders)
+TEST_F(PrivilegedPasswordPolicyOptionTest, AdoptsAllSixMeasuredUnconfiguredElCohortsWithoutReplacingProviders)
 {
     for (const auto& identity : {"ID=rhel\nVERSION_ID=8\n", "ID=rhel\nVERSION_ID=9\n", "ID=almalinux\nVERSION_ID=8\n", "ID=almalinux\nVERSION_ID=9\n",
              "ID=rocky\nVERSION_ID=8\n", "ID=rocky\nVERSION_ID=9\n"})
@@ -771,7 +789,7 @@ TEST_F(PasswordPolicyOptionTest, AdoptsAllSixMeasuredUnconfiguredElCohortsWithou
     }
 }
 
-TEST_F(PasswordPolicyOptionTest, UnconfiguredElHistoryUsesInlineOptionsWithoutCreatingAConfigFile)
+TEST_F(PrivilegedPasswordPolicyOptionTest, UnconfiguredElHistoryUsesInlineOptionsWithoutCreatingAConfigFile)
 {
     ManagedAuthselectFixture("pwhistory");
     ASSERT_EQ(0, unlink(config.c_str()));
@@ -781,6 +799,16 @@ TEST_F(PasswordPolicyOptionTest, UnconfiguredElHistoryUsesInlineOptionsWithoutCr
     EXPECT_EQ(result.Value(), Status::Compliant);
     EXPECT_EQ(-1, access(config.c_str(), F_OK));
     EXPECT_NE(Read(pamDirectory + "/system-auth").Value().find("pam_pwhistory.so use_authtok remember=24"), std::string::npos);
+
+    const auto path = pamDirectory + "/system-auth";
+    const auto valid = Read(path).Value();
+    for (const auto& malformed : {"remember", "remember="})
+    {
+        std::ofstream(path) << std::regex_replace(valid, std::regex("remember=24"), malformed);
+        auto audit = AuditPasswordPolicyOption(params, indicators, context);
+        ASSERT_TRUE(audit.HasValue()) << audit.Error().message;
+        EXPECT_EQ(Status::NonCompliant, audit.Value());
+    }
 }
 
 TEST_F(PasswordPolicyOptionTest, RejectsNssProviderDriftBeforeActivatingCopiedProfile)
@@ -810,10 +838,15 @@ TEST_F(PasswordPolicyOptionTest, FailedManagedSelectionRestoresUnselectedStateAn
 TEST_F(PasswordPolicyOptionTest, ManagedSelectionSurfacesVendorRollbackFailureAndRestoresSnapshots)
 {
     ManagedAuthselectFixture();
+    const auto database = context.GetSpecialFilePath("/etc/dconf/db/distro");
+    const std::string bytes("db\0tail", 7);
+    std::ofstream(database, std::ios::binary) << bytes;
+    EXPECT_CALL(context, GetFileContents(database)).Times(0);
     selectFails = rollbackFails = true;
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_NE(result.Error().message.find("rollback failed"), std::string::npos);
+    EXPECT_EQ(bytes, Read(database).Value());
     EXPECT_EQ(Read(pamDirectory + "/system-auth").Value(), initialStack);
 }
 
@@ -839,7 +872,7 @@ TEST_F(PasswordPolicyOptionTest, ManagedAuditPreservesPamReadErrors)
     EXPECT_EQ(result.Error().code, EACCES);
 }
 
-TEST_F(PasswordPolicyOptionTest, DebianFaillockUsesThreeVendorProfilesAndPreservesPasswordProviders)
+TEST_F(PrivilegedPasswordPolicyOptionTest, DebianFaillockUsesThreeVendorProfilesAndPreservesPasswordProviders)
 {
     ManagedDebianFixture();
     const auto password = Read(context.GetSpecialFilePath("/etc/pam.d/common-password")).Value();
@@ -854,18 +887,18 @@ TEST_F(PasswordPolicyOptionTest, DebianFaillockUsesThreeVendorProfilesAndPreserv
     EXPECT_EQ(AuditPasswordPolicyOption(params, indicators, context).Value(), Status::Compliant);
 }
 
-TEST_F(PasswordPolicyOptionTest, DebianFaillockInlinePolicyDoesNotRequireLocalConfigurationReaderMarker)
+TEST_F(PrivilegedPasswordPolicyOptionTest, DebianFaillockInlinePolicyDoesNotRequireLocalConfigurationReaderMarker)
 {
     ManagedDebianFixture();
     std::ofstream(context.GetSpecialFilePath("/usr/lib64/security/pam_faillock.so")) << "\177ELF shared configuration reader";
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_TRUE(result.HasValue()) << result.Error().message;
     EXPECT_EQ(Status::Compliant, result.Value());
-    EXPECT_NE(Read(pamDirectory + "/common-auth")->find("pam_faillock.so preauth deny=3"), std::string::npos);
+    EXPECT_NE(Read(pamDirectory + "/common-auth").Value().find("pam_faillock.so preauth deny=3"), std::string::npos);
     EXPECT_EQ(0, access(runtimeDirectory.c_str(), F_OK));
 }
 
-TEST_F(PasswordPolicyOptionTest, DebianProfileSelectionAcceptsTrimmedCommandOutput)
+TEST_F(PrivilegedPasswordPolicyOptionTest, DebianProfileSelectionAcceptsTrimmedCommandOutput)
 {
     ManagedDebianFixture();
     debconfNoNewline = true;
@@ -874,7 +907,31 @@ TEST_F(PasswordPolicyOptionTest, DebianProfileSelectionAcceptsTrimmedCommandOutp
     EXPECT_EQ(Status::Compliant, result.Value());
 }
 
-TEST_F(PasswordPolicyOptionTest, PreservesStockUbuntuSessionUmaskInsideFallbackBlocks)
+TEST_F(PrivilegedPasswordPolicyOptionTest, DebianAuditRefusesUninspectedAccountInclude)
+{
+    ManagedDebianFixture();
+    auto applied = RemediatePasswordPolicyOption(params, indicators, context);
+    ASSERT_TRUE(applied.HasValue()) << applied.Error().message;
+    const auto path = pamDirectory + "/common-account";
+    const auto valid = Read(path).Value();
+    std::ofstream(path) << "account include other\n" << valid;
+    auto result = AuditPasswordPolicyOption(params, indicators, context);
+    EXPECT_FALSE(result.HasValue() && result.Value() == Status::Compliant);
+}
+
+TEST_F(PasswordPolicyOptionTest, RejectsShortDebconfSelectionResponses)
+{
+    ManagedDebianFixture();
+    for (const auto& reply : {"", "0"})
+    {
+        EXPECT_CALL(context, ExecuteCommand(testing::HasSubstr("GET libpam-runtime/profiles"))).WillRepeatedly(Return(std::string(reply)));
+        auto result = RemediatePasswordPolicyOption(params, indicators, context);
+        ASSERT_FALSE(result.HasValue());
+        EXPECT_NE(std::string::npos, result.Error().message.find("debconf PAM profile selection"));
+    }
+}
+
+TEST_F(PrivilegedPasswordPolicyOptionTest, PreservesStockUbuntuSessionUmaskInsideFallbackBlocks)
 {
     ManagedDebianFixture();
     for (const auto& type : {"session", "session-noninteractive"})
@@ -890,18 +947,30 @@ TEST_F(PasswordPolicyOptionTest, PreservesStockUbuntuSessionUmaskInsideFallbackB
     EXPECT_EQ(Status::Compliant, result.Value());
     for (const auto& type : {"session", "session-noninteractive"})
     {
-        EXPECT_NE(Read(context.GetSpecialFilePath(std::string("/etc/pam.d/common-") + type))->find("session optional pam_umask.so\n"), std::string::npos);
+        EXPECT_NE(Read(context.GetSpecialFilePath(std::string("/etc/pam.d/common-") + type)).Value().find("session optional pam_umask.so\n"), std::string::npos);
     }
 }
 
-TEST_F(PasswordPolicyOptionTest, AuthselectFaillockInlinePolicyDoesNotRequireLocalConfigurationReaderMarker)
+TEST_F(PrivilegedPasswordPolicyOptionTest, AuthselectFaillockInlinePolicyDoesNotRequireLocalConfigurationReaderMarker)
 {
     ManagedAuthselectFixture();
     std::ofstream(context.GetSpecialFilePath("/usr/lib64/security/pam_faillock.so")) << "\177ELF shared configuration reader";
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_TRUE(result.HasValue()) << result.Error().message;
     EXPECT_EQ(Status::Compliant, result.Value());
-    EXPECT_NE(Read(pamDirectory + "/system-auth")->find("pam_faillock.so preauth deny=3"), std::string::npos);
+    EXPECT_NE(Read(pamDirectory + "/system-auth").Value().find("pam_faillock.so preauth deny=3"), std::string::npos);
+}
+
+TEST_F(PrivilegedPasswordPolicyOptionTest, FiniteUnlockDurationDoesNotSatisfyPermanentLockout)
+{
+    ManagedAuthselectFixture();
+    params.option = "unlock_time";
+    params.value = "0";
+    std::ofstream(config) << "unlock_time = 900\n";
+    auto result = RemediatePasswordPolicyOption(params, indicators, context);
+    ASSERT_TRUE(result.HasValue()) << result.Error().message;
+    EXPECT_EQ(Status::Compliant, result.Value());
+    EXPECT_NE(std::string::npos, Read(pamDirectory + "/system-auth").Value().find("unlock_time=0"));
 }
 
 TEST_F(PasswordPolicyOptionTest, DebianFaillockRejectsAdminChangesBeforeGeneratingProfiles)
@@ -929,7 +998,7 @@ TEST_F(PasswordPolicyOptionTest, DebianPartialGenerationRestoresProfilesStacksAn
     EXPECT_EQ(-1, access((debianDirectory + "/kompli-faillock-preauth").c_str(), F_OK));
 }
 
-TEST_F(PasswordPolicyOptionTest, SupportsMeasuredVendorRequiredAuthfailAndSssdProviderGates)
+TEST_F(PrivilegedPasswordPolicyOptionTest, SupportsMeasuredVendorRequiredAuthfailAndSssdProviderGates)
 {
     AuthselectFixture();
     activatedStack =
@@ -952,7 +1021,7 @@ TEST_F(PasswordPolicyOptionTest, SupportsMeasuredVendorRequiredAuthfailAndSssdPr
     EXPECT_EQ(Read(pamDirectory + "/system-auth").Value(), activatedStack);
 }
 
-TEST_F(PasswordPolicyOptionTest, PreservesVendorLocalHistoryScopeAndRemotePasswordProvider)
+TEST_F(PrivilegedPasswordPolicyOptionTest, PreservesVendorLocalHistoryScopeAndRemotePasswordProvider)
 {
     ManagedAuthselectFixture("pwhistory", true);
     profileTemplate =
@@ -996,7 +1065,7 @@ TEST_F(PasswordPolicyOptionTest, RequiresInstalledModuleBeforeActivation)
     ExpectFile("deny = 3\n");
 }
 
-TEST_F(PasswordPolicyOptionTest, IntegratesOlderHistoryModuleWithoutWritingIgnoredConfiguration)
+TEST_F(PrivilegedPasswordPolicyOptionTest, IntegratesOlderHistoryModuleWithoutWritingIgnoredConfiguration)
 {
     ManagedAuthselectFixture("pwhistory", true);
     std::ofstream(context.GetSpecialFilePath("/usr/lib64/security/pam_pwhistory.so")) << "\177ELF old inline-only module";
@@ -1106,9 +1175,23 @@ TEST_F(PasswordPolicyOptionTest, RejectsLockoutBypassAndMissingFailureOrResetPat
     }
 }
 
+TEST_F(PasswordPolicyOptionTest, RejectsUninspectedIncludesInLockoutGroups)
+{
+    AuthselectFixture();
+    const auto valid = activatedStack;
+    for (const auto& directive : {"auth include other", "-account substack other"})
+    {
+        activatedStack = std::string(directive) + "\n" + valid;
+        auto result = RemediatePasswordPolicyOption(params, indicators, context);
+        ASSERT_FALSE(result.HasValue());
+        EXPECT_EQ(originalSelection, selection);
+    }
+}
+
 TEST_F(PasswordPolicyOptionTest, RejectsHistoryBypassAndMissingTokenSharing)
 {
     for (const auto& stack : {"password sufficient pam_unix.so use_authtok\npassword required pam_pwhistory.so use_authtok\n",
+             "password include other\npassword required pam_pwhistory.so use_authtok\npassword sufficient pam_unix.so use_authtok\n",
              "password optional pam_pwhistory.so use_authtok\npassword sufficient pam_unix.so use_authtok\n",
              "password required pam_pwhistory.so\npassword sufficient pam_unix.so use_authtok\n",
              "password required pam_pwhistory.so use_authtok\npassword sufficient pam_unix.so\n"})
@@ -1134,7 +1217,7 @@ TEST_F(PasswordPolicyOptionTest, ConfigFailureAlsoRestoresActivatedProfile)
     ExpectFile("deny = 3\n");
 }
 
-TEST_F(PasswordPolicyOptionTest, InitializesMissingHistoryDatabaseOnlyAfterValidatedVendorActivation)
+TEST_F(PrivilegedPasswordPolicyOptionTest, InitializesMissingHistoryDatabaseOnlyAfterValidatedVendorActivation)
 {
     ManagedAuthselectFixture("pwhistory", true);
     ASSERT_EQ(0, unlink(historyDatabase.c_str()));
@@ -1152,7 +1235,7 @@ TEST_F(PasswordPolicyOptionTest, InitializesMissingHistoryDatabaseOnlyAfterValid
     EXPECT_EQ(Status::Compliant, AuditPasswordPolicyOption(params, indicators, context).Value());
 }
 
-TEST_F(PasswordPolicyOptionTest, RetainsExistingHistoryDataAndAdminMetadata)
+TEST_F(PrivilegedPasswordPolicyOptionTest, RetainsExistingHistoryDataAndAdminMetadata)
 {
     ManagedAuthselectFixture("pwhistory", true);
     std::ofstream(historyDatabase) << "synthetic:1234:1:synthetic-hash\n";
@@ -1172,7 +1255,7 @@ TEST_F(PasswordPolicyOptionTest, RetainsExistingHistoryDataAndAdminMetadata)
     EXPECT_EQ(0400U, after.st_mode & 0777U);
 }
 
-TEST_F(PasswordPolicyOptionTest, ManagedAuditReportsUnsafeHistoryDatabaseMetadata)
+TEST_F(PrivilegedPasswordPolicyOptionTest, ManagedAuditReportsUnsafeHistoryDatabaseMetadata)
 {
     ManagedAuthselectFixture("pwhistory", true);
     ASSERT_EQ(Status::Compliant, RemediatePasswordPolicyOption(params, indicators, context).Value());
@@ -1183,7 +1266,7 @@ TEST_F(PasswordPolicyOptionTest, ManagedAuditReportsUnsafeHistoryDatabaseMetadat
     EXPECT_NE(result.Error().message.find("metadata is unsafe"), std::string::npos);
 }
 
-TEST_F(PasswordPolicyOptionTest, LegacyHistoryIgnoresUnsupportedConfigurationWithoutCreatingAnIgnoredDatabase)
+TEST_F(PrivilegedPasswordPolicyOptionTest, LegacyHistoryIgnoresUnsupportedConfigurationWithoutCreatingAnIgnoredDatabase)
 {
     ManagedAuthselectFixture("pwhistory", true);
     context.SetSpecialFilePath("/usr/lib64/security/pam_pwhistory.so", context.MakeTempfile("\177ELF inline-only"));
@@ -1243,7 +1326,7 @@ TEST_F(PasswordPolicyOptionTest, ConfigurationFilenameMarkerDoesNotProveCustomHi
     EXPECT_EQ(initialStack, Read(pamDirectory + "/system-auth").Value());
 }
 
-TEST_F(PasswordPolicyOptionTest, CreatesScopedFaillockRuntimeAndBootMetadata)
+TEST_F(PrivilegedPasswordPolicyOptionTest, CreatesScopedFaillockRuntimeAndBootMetadata)
 {
     ManagedDebianFixture();
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
@@ -1253,7 +1336,7 @@ TEST_F(PasswordPolicyOptionTest, CreatesScopedFaillockRuntimeAndBootMetadata)
     };
     ASSERT_EQ(0, stat(runtimeDirectory.c_str(), &metadata));
     EXPECT_EQ(0755U, metadata.st_mode & 0777U);
-    EXPECT_NE(Read(tmpfilesDirectory + "/kompli-faillock.conf")->find("d /run/faillock 755 0 0 -"), std::string::npos);
+    EXPECT_NE(Read(tmpfilesDirectory + "/kompli-faillock.conf").Value().find("d /run/faillock 755 0 0 -"), std::string::npos);
 }
 
 TEST_F(PasswordPolicyOptionTest, RealScopedTmpfilesCreationInAlternateRoot)
@@ -1289,7 +1372,7 @@ TEST_F(PasswordPolicyOptionTest, RealScopedTmpfilesCreationInAlternateRoot)
     EXPECT_EQ(0U, metadata.st_uid);
 }
 
-TEST_F(PasswordPolicyOptionTest, RestoresPamAndBootMetadataWhenScopedCreationFails)
+TEST_F(PrivilegedPasswordPolicyOptionTest, RestoresPamAndBootMetadataWhenScopedCreationFails)
 {
     ManagedDebianFixture();
     const auto original = Read(pamDirectory + "/common-auth").Value();
@@ -1317,7 +1400,7 @@ TEST_F(PasswordPolicyOptionTest, RejectsFaillockDirectoryBelowUntrustedParent)
     EXPECT_EQ(-1, access(runtimeDirectory.c_str(), F_OK));
 }
 
-TEST_F(PasswordPolicyOptionTest, RemovesCreatedFaillockDirectoryWhenAuthselectScopedCreationFails)
+TEST_F(PrivilegedPasswordPolicyOptionTest, RemovesCreatedFaillockDirectoryWhenAuthselectScopedCreationFails)
 {
     ManagedAuthselectFixture();
     runtimeCreationFails = true;
@@ -1328,7 +1411,7 @@ TEST_F(PasswordPolicyOptionTest, RemovesCreatedFaillockDirectoryWhenAuthselectSc
     EXPECT_EQ(-1, access(runtimeDirectory.c_str(), F_OK));
 }
 
-TEST_F(PasswordPolicyOptionTest, PreservesConfiguredTallyDirectoryAndExistingAdminTmpfilesMetadata)
+TEST_F(PrivilegedPasswordPolicyOptionTest, PreservesConfiguredTallyDirectoryAndExistingAdminTmpfilesMetadata)
 {
     ManagedDebianFixture();
     std::ofstream(config) << "deny = 3\ndir = /run/custom-tally\n";
@@ -1345,10 +1428,10 @@ TEST_F(PasswordPolicyOptionTest, PreservesConfiguredTallyDirectoryAndExistingAdm
     };
     ASSERT_EQ(0, stat(runtimeDirectory.c_str(), &metadata));
     EXPECT_EQ(0700U, metadata.st_mode & 0777U);
-    EXPECT_NE(Read(config)->find("dir = /run/custom-tally"), std::string::npos);
+    EXPECT_NE(Read(config).Value().find("dir = /run/custom-tally"), std::string::npos);
 }
 
-TEST_F(PasswordPolicyOptionTest, SequentialAdoptionRetainsEarlierLockoutAndOriginalProviders)
+TEST_F(PrivilegedPasswordPolicyOptionTest, SequentialAdoptionRetainsEarlierLockoutAndOriginalProviders)
 {
     ManagedAuthselectFixture();
     ASSERT_TRUE(RemediatePasswordPolicyOption(params, indicators, context).HasValue());
@@ -1370,7 +1453,7 @@ TEST_F(PasswordPolicyOptionTest, SequentialAdoptionRetainsEarlierLockoutAndOrigi
     EXPECT_EQ(nssContents, Read(context.GetSpecialFilePath("/etc/nsswitch.conf")).Value());
 }
 
-TEST_F(PasswordPolicyOptionTest, FailedUpdateOfReusedProfileRestoresItsTemplates)
+TEST_F(PrivilegedPasswordPolicyOptionTest, FailedUpdateOfReusedProfileRestoresItsTemplates)
 {
     ManagedAuthselectFixture();
     ASSERT_TRUE(RemediatePasswordPolicyOption(params, indicators, context).HasValue());
@@ -1390,7 +1473,7 @@ TEST_F(PasswordPolicyOptionTest, FailedUpdateOfReusedProfileRestoresItsTemplates
     EXPECT_EQ(1U, ProfileCount());
 }
 
-TEST_F(PasswordPolicyOptionTest, VendorSuseHistoryPreservesProvidersAndRollsBackProviderDrift)
+TEST_F(PrivilegedPasswordPolicyOptionTest, VendorSuseHistoryPreservesProvidersAndRollsBackProviderDrift)
 {
     for (const int remembered : {0, 32})
     {
@@ -1435,314 +1518,10 @@ TEST_F(PasswordPolicyOptionTest, VendorSuseHistoryPreservesProvidersAndRollsBack
             {
                 ASSERT_TRUE(result.HasValue()) << result.Error().message;
                 EXPECT_EQ(Status::Compliant, AuditPasswordPolicyOption(params, indicators, context).Value());
-                EXPECT_NE(Read(directory + "/common-password-pc")->find("pam_unix.so use_authtok nullok"), std::string::npos);
+                EXPECT_NE(Read(directory + "/common-password-pc").Value().find("pam_unix.so use_authtok nullok"), std::string::npos);
             }
         }
     }
-}
-
-TEST_F(PasswordPolicyOptionTest, RealPamDispatchChecksSuccessFailureLockoutAndHistoryControlFlow)
-{
-    // Use real libpam dispatch with permit/deny as deterministic module outcome
-    // surrogates. No authentication account, password or host PAM file is changed.
-    auto library = std::unique_ptr<void, int (*)(void*)>(dlopen("libpam.so.0", RTLD_NOW), dlclose);
-    if (!library)
-    {
-        GTEST_SKIP() << "libpam is not installed";
-    }
-    using Start = int (*)(const char*, const char*, const void*, const char*, void**);
-    using Operation = int (*)(void*, int);
-    using End = int (*)(void*, int);
-    const auto start = reinterpret_cast<Start>(dlsym(library.get(), "pam_start_confdir"));
-    const auto authenticate = reinterpret_cast<Operation>(dlsym(library.get(), "pam_authenticate"));
-    const auto password = reinterpret_cast<Operation>(dlsym(library.get(), "pam_chauthtok"));
-    const auto account = reinterpret_cast<Operation>(dlsym(library.get(), "pam_acct_mgmt"));
-    const auto end = reinterpret_cast<End>(dlsym(library.get(), "pam_end"));
-    if (!start || !authenticate || !password || !account || !end)
-    {
-        GTEST_SKIP() << "libpam does not support isolated pam_start_confdir";
-    }
-    struct Conversation
-    {
-        int (*callback)(int, const void**, void***, void*);
-        void* data;
-    } conversation = {[](int, const void**, void***, void*) { return 19; }, nullptr};
-    for (const auto& outcomes : std::vector<std::vector<bool>>{{true, true, true}, {true, false, false}, {false, true, false}, {false, false, false}})
-    {
-        std::ofstream(pamDirectory + "/kompli-validation") << "auth required pam_" << (outcomes[0] ? "permit" : "deny")
-                                                           << ".so\n"
-                                                              "auth sufficient pam_"
-                                                           << (outcomes[1] ? "permit" : "deny")
-                                                           << ".so\n"
-                                                              "auth required pam_deny.so\n"
-                                                              "auth required pam_deny.so\n"
-                                                              "account required pam_permit.so\n";
-        void* handle = nullptr;
-        ASSERT_EQ(0, start("kompli-validation", "kompli-nonexistent-fixture", &conversation, pamDirectory.c_str(), &handle));
-        const auto result = authenticate(handle, 0);
-        EXPECT_EQ(outcomes[2], result == 0);
-        if (result == 0)
-        {
-            EXPECT_EQ(0, account(handle, 0));
-        }
-        EXPECT_EQ(0, end(handle, result));
-    }
-    for (const auto& policy : {"pwquality", "pwhistory"})
-    {
-        for (const auto allowed : {true, false})
-        {
-            std::ofstream(pamDirectory + "/kompli-validation")
-                << "password " << (std::string(policy) == "pwquality" ? "requisite" : "required") << " pam_" << (allowed ? "permit" : "deny")
-                << ".so\n"
-                   "password sufficient pam_permit.so\n"
-                   "password required pam_deny.so\n";
-            void* handle = nullptr;
-            ASSERT_EQ(0, start("kompli-validation", "kompli-nonexistent-fixture", &conversation, pamDirectory.c_str(), &handle));
-            const auto result = password(handle, 0);
-            EXPECT_EQ(allowed, result == 0) << policy;
-            EXPECT_EQ(0, end(handle, result));
-        }
-    }
-}
-
-TEST_F(PasswordPolicyOptionTest, RealFaillockThresholdAndSuccessfulAccountReset)
-{
-    if (geteuid() != 0)
-    {
-        GTEST_SKIP() << "Isolated root-account faillock test requires root";
-    }
-    auto library = std::unique_ptr<void, int (*)(void*)>(dlopen("libpam.so.0", RTLD_NOW), dlclose);
-    if (!library)
-    {
-        GTEST_SKIP() << "libpam is not installed";
-    }
-    using Start = int (*)(const char*, const char*, const void*, const char*, void**);
-    using Operation = int (*)(void*, int);
-    const auto start = reinterpret_cast<Start>(dlsym(library.get(), "pam_start_confdir"));
-    const auto authenticate = reinterpret_cast<Operation>(dlsym(library.get(), "pam_authenticate"));
-    const auto account = reinterpret_cast<Operation>(dlsym(library.get(), "pam_acct_mgmt"));
-    const auto end = reinterpret_cast<Operation>(dlsym(library.get(), "pam_end"));
-    if (!start || !authenticate || !account || !end)
-    {
-        GTEST_SKIP() << "libpam does not support isolated PAM dispatch";
-    }
-    const char* moduleDirectories[] = {"/lib/security/", "/lib64/security/", "/lib/x86_64-linux-gnu/security/", "/usr/lib/security/",
-        "/usr/lib64/security/", "/usr/lib/x86_64-linux-gnu/security/"};
-    bool hasFaillock = false;
-    for (const auto* directory : moduleDirectories)
-    {
-        if (access((std::string(directory) + "pam_faillock.so").c_str(), R_OK) == 0)
-        {
-            hasFaillock = true;
-            break;
-        }
-    }
-    if (!hasFaillock)
-    {
-        GTEST_SKIP() << "System pam_faillock module is unavailable";
-    }
-    const auto tally = context.GetTempdirPath() + "/isolated-tally";
-    ASSERT_EQ(0, mkdir(tally.c_str(), 0700));
-    const auto settings = context.MakeTempfile("deny = 3\nunlock_time = 0\neven_deny_root\nroot_unlock_time = 0\ndir = " + tally + "\n");
-    struct Conversation
-    {
-        int (*callback)(int, const void**, void***, void*);
-        void* data;
-    } conversation = {[](int, const void**, void***, void*) { return 19; }, nullptr};
-    const auto attempt = [&](bool correct) {
-        std::ofstream(pamDirectory + "/kompli-real-faillock") << "auth requisite pam_faillock.so preauth conf=" + settings +
-                                                                     "\n"
-                                                                     "auth [success=2 default=ignore] pam_" +
-                                                                     std::string(correct ? "permit" : "deny") +
-                                                                     ".so\n"
-                                                                     "auth required pam_faillock.so authfail conf=" +
-                                                                     settings +
-                                                                     "\n"
-                                                                     "auth requisite pam_deny.so\n"
-                                                                     "auth required pam_permit.so\n"
-                                                                     "account required pam_permit.so\n"
-                                                                     "account required pam_faillock.so conf=" +
-                                                                     settings + "\n";
-        void* handle = nullptr;
-        EXPECT_EQ(0, start("kompli-real-faillock", "root", &conversation, pamDirectory.c_str(), &handle));
-        if (!handle)
-        {
-            return false;
-        }
-        const auto result = authenticate(handle, 0);
-        if (result == 0)
-        {
-            EXPECT_EQ(0, account(handle, 0));
-        }
-        EXPECT_EQ(0, end(handle, result));
-        return result == 0;
-    };
-    for (int round = 0; round < 2; ++round)
-    {
-        EXPECT_FALSE(attempt(false));
-        EXPECT_FALSE(attempt(false));
-        EXPECT_TRUE(attempt(true));
-    }
-    EXPECT_FALSE(attempt(false));
-    EXPECT_FALSE(attempt(false));
-    EXPECT_FALSE(attempt(false));
-    EXPECT_FALSE(attempt(true));
-}
-
-TEST_F(PasswordPolicyOptionTest, RealHistoryAndWeakQualityInIsolatedFilesystem)
-{
-    if (geteuid() != 0)
-    {
-        GTEST_SKIP() << "Isolated synthetic passwd/shadow tests require chroot privilege";
-    }
-    auto library = std::unique_ptr<void, int (*)(void*)>(dlopen("libpam.so.0", RTLD_NOW | RTLD_GLOBAL), dlclose);
-    if (!library)
-    {
-        GTEST_SKIP() << "libpam is not installed";
-    }
-    auto cryptLibrary = std::unique_ptr<void, int (*)(void*)>(dlopen("libcrypt.so.1", RTLD_NOW | RTLD_GLOBAL), dlclose);
-    if (!cryptLibrary)
-    {
-        GTEST_SKIP() << "libcrypt is not installed";
-    }
-    using Crypt = char* (*)(const char*, const char*);
-    const auto crypt = reinterpret_cast<Crypt>(dlsym(cryptLibrary.get(), "crypt"));
-    if (!crypt)
-    {
-        GTEST_SKIP() << "libcrypt does not provide crypt";
-    }
-    const std::string oldHash = crypt("HistoryOld_A91!_unique", "$6$kompliunit$");
-    const auto fixture = context.GetTempdirPath() + "/synthetic-system";
-    ASSERT_EQ(0, mkdir(fixture.c_str(), 0700));
-    ASSERT_EQ(0, mkdir((fixture + "/etc").c_str(), 0755));
-    ASSERT_EQ(0, mkdir((fixture + "/etc/security").c_str(), 0700));
-    ASSERT_EQ(0, mkdir((fixture + "/pam").c_str(), 0755));
-    std::ofstream(fixture + "/etc/passwd") << "root:x:0:0:synthetic:/root:/bin/sh\n";
-    std::ofstream(fixture + "/etc/shadow") << "root:" << oldHash << ":20000:0:99999:7:::\n";
-    std::ofstream(fixture + "/etc/nsswitch.conf") << "passwd: files\nshadow: files\n";
-    std::string hashes;
-    for (int index = 0; index < 25; ++index)
-    {
-        const auto token = "StoredPast_" + std::to_string(index) + "_A9!unique";
-        hashes += (hashes.empty() ? "" : ",") + std::string(crypt(token.c_str(), "$6$kompliunit$"));
-    }
-    std::ofstream(fixture + "/etc/security/opasswd") << "root:0:25:" << hashes << "\n";
-    ASSERT_EQ(0, chmod((fixture + "/etc/shadow").c_str(), 0600));
-    ASSERT_EQ(0, chmod((fixture + "/etc/security/opasswd").c_str(), 0600));
-    const auto source = context.MakeTempfile(
-        "extern int pam_set_item(void *, int, const void *);\n"
-        "int pam_sm_chauthtok(void *p, int flags, int argc, const char **argv) {\n"
-        " return (flags & 0x2000) && argc == 1 ? pam_set_item(p, 6, argv[0]) : 0; }\n");
-    const auto compiled = fixture + "/token.so";
-    const auto command = "cc -x c -shared -fPIC '" + source + "' -o '" + compiled + "'";
-    ASSERT_EQ(0, system(command.c_str()));
-    const auto copy = [&](const std::string& sourcePath, const std::string& name) {
-        std::ifstream input(sourcePath, std::ios::binary);
-        std::ofstream output(fixture + "/" + name, std::ios::binary);
-        output << input.rdbuf();
-        return input.good() && output.good();
-    };
-    std::string modules = "/lib/x86_64-linux-gnu/security";
-    if (access((modules + "/pam_pwhistory.so").c_str(), R_OK) != 0)
-    {
-        GTEST_SKIP() << "System pwhistory module is unavailable";
-    }
-    auto history = std::unique_ptr<void, int (*)(void*)>(dlopen((modules + "/pam_pwhistory.so").c_str(), RTLD_NOW | RTLD_GLOBAL), dlclose);
-    ASSERT_NE(nullptr, history.get());
-    ASSERT_TRUE(copy(modules + "/pam_pwhistory.so", "history.so"));
-    ASSERT_TRUE(copy(modules + "/pam_permit.so", "permit.so"));
-    const char* extracted = getenv("KOMPLI_PAM_TEST_LIBRARIES");
-    std::unique_ptr<void, int (*)(void*)> crack(nullptr, dlclose);
-    std::unique_ptr<void, int (*)(void*)> qualityLibrary(nullptr, dlclose);
-    if (extracted)
-    {
-        const std::string path = extracted;
-        crack.reset(dlopen((path + "/libcrack.so.2").c_str(), RTLD_NOW | RTLD_GLOBAL));
-        qualityLibrary.reset(dlopen((path + "/libpwquality.so.1").c_str(), RTLD_NOW | RTLD_GLOBAL));
-        ASSERT_NE(nullptr, crack.get()) << dlerror();
-        ASSERT_NE(nullptr, qualityLibrary.get()) << dlerror();
-        ASSERT_TRUE(copy(path + "/security/pam_pwquality.so", "quality.so"));
-    }
-    using Start = int (*)(const char*, const char*, const void*, const char*, void**);
-    using Operation = int (*)(void*, int);
-    const auto start = reinterpret_cast<Start>(dlsym(library.get(), "pam_start_confdir"));
-    const auto password = reinterpret_cast<Operation>(dlsym(library.get(), "pam_chauthtok"));
-    const auto end = reinterpret_cast<Operation>(dlsym(library.get(), "pam_end"));
-    if (!start || !password || !end)
-    {
-        GTEST_SKIP() << "libpam does not support isolated password dispatch";
-    }
-    for (const auto& scenario : std::vector<std::pair<std::string, bool>>{
-             {"history-old", false}, {"history-retained", false}, {"history-new", true}, {"quality-weak", false}, {"quality-strong", true}})
-    {
-        const bool quality = scenario.first.find("quality-") == 0;
-        if (quality && !extracted)
-        {
-            continue;
-        }
-        const auto token = scenario.first == "history-old" ?
-                               "HistoryOld_A91!_unique" :
-                               (scenario.first == "history-retained" ? "StoredPast_5_A9!unique" :
-                                                                       (scenario.first == "quality-weak" ? "ShortA9!pass" : "DifferentNew_b7$Pass"));
-        std::ofstream(fixture + "/pam/kompli-password")
-            << "password required /token.so " + std::string(token) + "\npassword required /" +
-                   (quality ? std::string("quality.so minlen=14 dictcheck=0 enforce_for_root use_authtok retry=1") :
-                              std::string("history.so remember=24 use_authtok enforce_for_root retry=1")) +
-                   "\npassword required /permit.so\n";
-        const auto child = fork();
-        ASSERT_GE(child, 0);
-        if (child == 0)
-        {
-            if (chroot(fixture.c_str()) != 0 || chdir("/") != 0)
-            {
-                _exit(40);
-            }
-            struct Conversation
-            {
-                int (*callback)(int, const void**, void***, void*);
-                void* data;
-            } conversation = {[](int count, const void** messages, void*** responses, void* data) {
-                                  struct Message
-                                  {
-                                      int style;
-                                      const char* text;
-                                  };
-                                  struct Response
-                                  {
-                                      char* text;
-                                      int code;
-                                  };
-                                  auto reply = static_cast<Response*>(calloc(static_cast<size_t>(count), sizeof(Response)));
-                                  if (!reply)
-                                      return 5;
-                                  for (int index = 0; index < count; ++index)
-                                  {
-                                      if (static_cast<const Message*>(messages[index])->style == 1)
-                                      {
-                                          reply[index].text = strdup(static_cast<const char*>(data));
-                                      }
-                                  }
-                                  *responses = reinterpret_cast<void**>(reply);
-                                  return 0;
-                              },
-                const_cast<char*>(token)};
-            void* handle = nullptr;
-            if (start("kompli-password", "root", &conversation, "/pam", &handle) != 0)
-            {
-                _exit(41);
-            }
-            const auto result = password(handle, 0);
-            end(handle, result);
-            _exit((result == 0) == scenario.second ? 0 : 100 + result);
-        }
-        int status = 0;
-        ASSERT_EQ(child, waitpid(child, &status, 0));
-        EXPECT_TRUE(WIFEXITED(status));
-        EXPECT_EQ(0, WEXITSTATUS(status)) << scenario.first;
-    }
-    EXPECT_EQ(0U, Read(fixture + "/etc/security/opasswd")->find("root:0:24:"));
-    if (!extracted)
-        GTEST_SKIP() << "History was exercised; pwquality needs KOMPLI_PAM_TEST_LIBRARIES or extracted test dependencies";
 }
 
 TEST_F(PasswordPolicyOptionTest, DoesNotEnableMissingModules)

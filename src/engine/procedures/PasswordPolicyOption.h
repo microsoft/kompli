@@ -6,7 +6,7 @@
 
 #include <Evaluator.h>
 
-namespace ComplianceEngine
+namespace Kompli
 {
 struct PasswordPolicyOptionParams
 {
@@ -27,5 +27,5 @@ struct PasswordPolicyOptionParams
 
 Result<Status> AuditPasswordPolicyOption(const PasswordPolicyOptionParams& params, IndicatorsTree& indicators, ContextInterface& context);
 Result<Status> RemediatePasswordPolicyOption(const PasswordPolicyOptionParams& params, IndicatorsTree& indicators, ContextInterface& context);
-} // namespace ComplianceEngine
+} // namespace Kompli
 #endif // COMPLIANCEENGINE_PROCEDURES_PASSWORD_POLICY_OPTION_H

@@ -24,7 +24,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace ComplianceEngine
+namespace Kompli
 {
 namespace
 {
@@ -34,12 +34,20 @@ struct OptionRange
     int maximum;
 };
 
+// Kompli caps pwquality counts and lockout duration; these are not module-wide maxima.
+constexpr int MaxQualityCount = 1024;
+constexpr int MaxLockoutSeconds = 7 * 24 * 60 * 60;
+constexpr int MaxFailedAttempts = 65535;    // Keep requested failure counts representable in 16 bits.
+constexpr int MaxRememberedPasswords = 400; // Kompli's interoperability cap on stored passwords per user.
+
 Result<bool> Validate(const PasswordPolicyOptionParams& params)
 {
     static const std::map<std::string, std::map<std::string, OptionRange>> ranges = {
-        {"pwquality", {{"minlen", {6, 1024}}, {"difok", {1, 1024}}, {"maxrepeat", {1, 1024}}, {"maxsequence", {1, 1024}}, {"enforce_for_root", {0, 0}}}},
-        {"faillock", {{"deny", {1, 65535}}, {"unlock_time", {0, 604800}}, {"root_unlock_time", {1, 604800}}, {"even_deny_root", {0, 0}}}},
-        {"pwhistory", {{"remember", {1, 400}}, {"enforce_for_root", {0, 0}}}},
+        {"pwquality", {{"minlen", {6, MaxQualityCount}}, {"difok", {1, MaxQualityCount}}, {"maxrepeat", {1, MaxQualityCount}},
+                          {"maxsequence", {1, MaxQualityCount}}, {"enforce_for_root", {0, 0}}}},
+        {"faillock", {{"deny", {1, MaxFailedAttempts}}, {"unlock_time", {0, MaxLockoutSeconds}}, {"root_unlock_time", {1, MaxLockoutSeconds}},
+                         {"even_deny_root", {0, 0}}}},
+        {"pwhistory", {{"remember", {1, MaxRememberedPasswords}}, {"enforce_for_root", {0, 0}}}},
     };
     const auto policy = ranges.find(params.policy);
     if (policy == ranges.end())
@@ -91,19 +99,28 @@ Result<std::vector<std::string>> PamLines(const std::string& contents)
     std::vector<std::string> result;
     std::string assembled;
     size_t start = 0;
+    size_t lineNumber = 1;
+    size_t continuationLine = 0;
+    size_t continuationOffset = 0;
     bool continued = false;
     while (start < contents.size())
     {
         const auto newline = contents.find('\n', start);
         const auto end = newline == std::string::npos ? contents.size() : newline + 1;
         auto line = contents.substr(start, end - start);
-        if (line.find('\0') != std::string::npos)
+        const auto nul = line.find('\0');
+        if (nul != std::string::npos)
         {
-            return Error("NUL in PAM configuration", EINVAL);
+            return Error("NUL in PAM configuration at line " + std::to_string(lineNumber) + ", byte offset " + std::to_string(start + nul), EINVAL);
         }
         // Linux-PAM strips spaces, tabs and LF (not CR) before checking the last
         // backslash, even at EOF. A comment terminates continuation on that line.
         const auto last = line.find_last_not_of(" \t\n");
+        if (!continued)
+        {
+            continuationLine = lineNumber;
+            continuationOffset = start;
+        }
         continued = last != std::string::npos && line[last] == '\\' && line.find('#') == std::string::npos;
         if (last != std::string::npos && line[last] == '\\')
         {
@@ -125,10 +142,13 @@ Result<std::vector<std::string>> PamLines(const std::string& contents)
             assembled.clear();
         }
         start = end;
+        ++lineNumber;
     }
     if (continued)
     {
-        return Error("Incomplete continued PAM configuration at EOF", EINVAL);
+        return Error("Incomplete continued PAM configuration at EOF starting at line " + std::to_string(continuationLine) + ", byte offset " +
+                         std::to_string(continuationOffset),
+            EINVAL);
     }
     return result;
 }
@@ -195,6 +215,23 @@ bool HasWord(const std::string& text, const std::string& word)
     return false;
 }
 
+Result<std::string> ReadBinaryFile(const std::string& path)
+{
+    std::ifstream input(path, std::ios::binary);
+    if (!input)
+        return Error("Cannot open " + path, errno);
+    std::string bytes;
+    char buffer[8192];
+    do
+    {
+        input.read(buffer, sizeof(buffer));
+        bytes.append(buffer, static_cast<size_t>(input.gcount()));
+    } while (input);
+    if (input.bad() || !input.eof())
+        return Error("Cannot completely read " + path, EIO);
+    return bytes;
+}
+
 Result<bool> CheckModuleConfiguration(const PasswordPolicyOptionParams& params, ContextInterface& context, const std::string& modulePath = "",
     bool configurationRequired = true)
 {
@@ -228,23 +265,16 @@ Result<bool> CheckModuleConfiguration(const PasswordPolicyOptionParams& params, 
         {
             return Error("Installed PAM module is not a regular file: " + path, EINVAL);
         }
-        std::ifstream stream(path, std::ios::binary);
-        if (!stream)
-        {
-            return Error("Cannot read installed PAM module " + path, errno);
-        }
-        const std::string contents{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
-        if (stream.bad())
-        {
-            return Error("Cannot completely read installed PAM module " + path, EIO);
-        }
-        if (contents.compare(0, 4, "\177ELF") != 0)
+        auto contents = ReadBinaryFile(path);
+        if (!contents.HasValue())
+            return contents.Error();
+        if (contents->compare(0, 4, "\177ELF") != 0)
         {
             return Error("Installed PAM module is not an ELF object: " + path, EINVAL);
         }
         // Configuration-only integration requires evidence of a local reader.
         // Managed inline policy does not depend on configuration-file support.
-        if (configurationRequired && params.policy != "pwquality" && contents.find(params.policy + ".conf") == std::string::npos)
+        if (configurationRequired && params.policy != "pwquality" && contents->find(params.policy + ".conf") == std::string::npos)
         {
             return Error("Installed " + module + " has no configuration-file support; use a supported vendor inline policy integration", ENOTSUP);
         }
@@ -395,6 +425,11 @@ struct PamEntry
     std::string arguments;
 };
 
+bool IsUninspectedInclude(const PamEntry& entry)
+{
+    return entry.control == "include" || entry.control == "substack";
+}
+
 Result<std::vector<PamEntry>> PamEntries(const std::string& contents)
 {
     auto lines = PamLines(contents);
@@ -408,6 +443,8 @@ Result<std::vector<PamEntry>> PamEntries(const std::string& contents)
         std::istringstream tokens(line);
         PamEntry entry;
         tokens >> entry.type >> entry.control;
+        if (!entry.type.empty() && entry.type.front() == '-')
+            entry.type.erase(0, 1);
         if (!entry.control.empty() && entry.control.front() == '[' && entry.control.back() != ']')
         {
             std::string token;
@@ -477,6 +514,9 @@ Result<bool> ValidateIntegration(const PasswordPolicyOptionParams& params, Conte
         for (size_t index = 0; index < entries->size(); ++index)
         {
             const auto& entry = entries.Value()[index];
+            const bool relevant = params.policy == "faillock" ? (entry.type == "auth" || entry.type == "account") : entry.type == "password";
+            if (relevant && IsUninspectedInclude(entry))
+                return Error("Cannot verify included " + entry.type + " PAM stack in " + name, ENOTSUP);
             if (entry.module == "pam_" + params.policy + ".so")
             {
                 const bool inlineValue = IsFlag(params) ? HasWord(entry.arguments, params.option) : entry.arguments.find(params.option + "=") != std::string::npos;
@@ -715,13 +755,13 @@ bool MeetsTarget(const std::string& actual, const PasswordPolicyOptionParams& pa
         return false;
     if (params.option == "unlock_time" || params.option == "root_unlock_time")
     {
-        return value.Value() == 0 || value.Value() >= target.Value();
+        return value.Value() == 0 || (target.Value() > 0 && value.Value() >= target.Value());
     }
     if (params.option == "deny" || params.option == "maxrepeat" || params.option == "maxsequence")
     {
         return value.Value() > 0 && value.Value() <= target.Value();
     }
-    return value.Value() >= target.Value() && (params.policy != "pwhistory" || value.Value() <= 400);
+    return value.Value() >= target.Value() && (params.policy != "pwhistory" || value.Value() <= MaxRememberedPasswords);
 }
 
 bool Matches(const std::string& line, const PasswordPolicyOptionParams& params)
@@ -783,7 +823,7 @@ struct PolicyFile
     std::map<std::string, std::string> attributes;
 };
 
-Result<PolicyFile> SavePolicyFile(const std::string& path, ContextInterface& context)
+Result<PolicyFile> SavePolicyFile(const std::string& path)
 {
     PolicyFile saved;
     saved.path = path;
@@ -807,12 +847,12 @@ Result<PolicyFile> SavePolicyFile(const std::string& path, ContextInterface& con
     {
         return Error("PAM transaction requires regular, non-hardlinked files: " + path, EINVAL);
     }
-    auto contents = context.GetFileContents(path);
+    auto contents = ReadBinaryFile(path);
     if (!contents.HasValue())
     {
         return contents.Error();
     }
-    saved.contents = contents.Value();
+    saved.contents = std::move(contents).Value();
     const auto size = listxattr(path.c_str(), nullptr, 0);
     if (size < 0 && errno != ENOTSUP)
     {
@@ -929,7 +969,7 @@ struct ManagedPolicyTransaction
     bool vendorAttempted = false;
 };
 
-Result<bool> SnapshotPolicy(ManagedPolicyTransaction& transaction, const std::string& path, ContextInterface& context)
+Result<bool> SnapshotPolicy(ManagedPolicyTransaction& transaction, const std::string& path)
 {
     for (const auto& saved : transaction.files)
     {
@@ -938,7 +978,7 @@ Result<bool> SnapshotPolicy(ManagedPolicyTransaction& transaction, const std::st
             return true;
         }
     }
-    auto saved = SavePolicyFile(path, context);
+    auto saved = SavePolicyFile(path);
     if (!saved.HasValue())
     {
         return saved.Error();
@@ -1026,10 +1066,9 @@ Result<bool> RollbackManagedPolicy(ManagedPolicyTransaction& transaction, Contex
     return errors.empty() ? Result<bool>(true) : Result<bool>(Error("PAM rollback failed: " + errors, EIO));
 }
 
-Result<bool> WriteManagedPolicy(ManagedPolicyTransaction& transaction, const std::string& path, const std::string& contents, ContextInterface& context,
-    mode_t mode = 0644)
+Result<bool> WriteManagedPolicy(ManagedPolicyTransaction& transaction, const std::string& path, const std::string& contents, mode_t mode = 0644)
 {
-    auto snapshot = SnapshotPolicy(transaction, path, context);
+    auto snapshot = SnapshotPolicy(transaction, path);
     if (!snapshot.HasValue())
     {
         return snapshot.Error();
@@ -1301,7 +1340,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     for (const auto& name : {"authselect.conf", "user-nsswitch.conf", "system-auth", "password-auth", "postlogin", "fingerprint-auth", "smartcard-auth",
              "nsswitch.conf", "dconf-db", "dconf-locks"})
     {
-        auto saved = SnapshotPolicy(transaction, context.GetSpecialFilePath(std::string("/etc/authselect/") + name), context);
+        auto saved = SnapshotPolicy(transaction, context.GetSpecialFilePath(std::string("/etc/authselect/") + name));
         if (!saved.HasValue())
         {
             return saved.Error();
@@ -1309,16 +1348,16 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     }
     for (const auto& name : {"system-auth", "password-auth", "postlogin", "fingerprint-auth", "smartcard-auth"})
     {
-        auto saved = SnapshotPolicy(transaction, context.GetSpecialFilePath(std::string("/etc/pam.d/") + name), context);
+        auto saved = SnapshotPolicy(transaction, context.GetSpecialFilePath(std::string("/etc/pam.d/") + name));
         if (!saved.HasValue())
         {
             return saved.Error();
         }
     }
-    auto savedNss = SnapshotPolicy(transaction, context.GetSpecialFilePath("/etc/nsswitch.conf"), context);
+    auto savedNss = SnapshotPolicy(transaction, context.GetSpecialFilePath("/etc/nsswitch.conf"));
     for (const auto& path : {"/etc/dconf/db/distro.d/20-authselect", "/etc/dconf/db/distro.d/locks/20-authselect", "/etc/dconf/db/distro"})
     {
-        auto saved = SnapshotPolicy(transaction, context.GetSpecialFilePath(path), context);
+        auto saved = SnapshotPolicy(transaction, context.GetSpecialFilePath(path));
         if (!saved.HasValue())
             return saved.Error();
     }
@@ -1329,9 +1368,10 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     }
     // A kompli-preserved selection is updated in place; copying it again would
     // accumulate custom profiles on every remediated option.
-    const std::string managedPrefix = "custom/kompli-preserved-";
+    const std::string customPrefix = "custom/";
+    const std::string managedPrefix = customPrefix + "kompli-preserved-";
     const bool reuseManaged = base.compare(0, managedPrefix.size(), managedPrefix) == 0;
-    const auto profile = reuseManaged ? base : "custom/" + transaction.backup;
+    const auto profile = reuseManaged ? base : customPrefix + transaction.backup;
     if (!reuseManaged)
     {
         const auto candidate = context.GetSpecialFilePath("/etc/authselect/custom") + "/" + transaction.backup;
@@ -1346,11 +1386,11 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     }
     if (reuseManaged)
     {
-        const auto directory = context.GetSpecialFilePath("/etc/authselect/custom") + "/" + base.substr(7);
+        const auto directory = context.GetSpecialFilePath("/etc/authselect/custom") + "/" + base.substr(customPrefix.size());
         for (const auto& name : {"system-auth", "password-auth"})
         {
             const auto path = directory + "/" + name;
-            auto snapshot = SavePolicyFile(path, context);
+            auto snapshot = SavePolicyFile(path);
             if (!snapshot.HasValue())
             {
                 return snapshot.Error();
@@ -1423,7 +1463,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
                     value = inlineValue.Value();
                 }
             }
-            auto written = WriteManagedPolicy(transaction, transaction.profileDirectory + "/" + name, value, context);
+            auto written = WriteManagedPolicy(transaction, transaction.profileDirectory + "/" + name, value);
             if (!written.HasValue())
             {
                 return written.Error();
@@ -1443,7 +1483,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
                 {"REQUIREMENTS", "The original PAM providers and NSS databases are retained.\n"}, {"dconf-db", dconf["dconf-db"]},
                 {"dconf-locks", dconf["dconf-locks"]}})
         {
-            auto written = WriteManagedPolicy(transaction, transaction.profileDirectory + "/" + document.first, document.second, context);
+            auto written = WriteManagedPolicy(transaction, transaction.profileDirectory + "/" + document.first, document.second);
             if (!written.HasValue())
             {
                 return written.Error();
@@ -1466,7 +1506,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
                 continue;
             }
             const auto path = transaction.profileDirectory + "/" + name;
-            auto snapshot = SavePolicyFile(path, context);
+            auto snapshot = SavePolicyFile(path);
             if (!snapshot.HasValue())
             {
                 return Error("Copied authselect profile must contain independent regular templates", EINVAL);
@@ -1648,27 +1688,35 @@ Result<bool> CheckDebianAdministration(ContextInterface& context)
             }
         }
         std::vector<std::string> actual;
-        int state = 0;
+        enum class Section
+        {
+            BeforePrimary,
+            Primary,
+            Fallback,
+            Additional,
+            Finished
+        };
+        Section section = Section::BeforePrimary;
         std::istringstream lines(current.Value());
         while (std::getline(lines, line))
         {
             if (line.find("# here are the per-package modules (the \"Primary\" block)") == 0)
             {
-                state = 1;
+                section = Section::Primary;
             }
             else if (line.find("# here's the fallback if no module succeeds") == 0)
             {
-                state = 2;
+                section = Section::Fallback;
             }
             else if (line.find("# and here are more per-package modules (the \"Additional\" block)") == 0)
             {
-                state = 3;
+                section = Section::Additional;
             }
             else if (line.find("# end of pam-auth-update config") == 0)
             {
-                state = 4;
+                section = Section::Finished;
             }
-            else if ((state == 1 || state == 3) && !ActiveLine(line).empty())
+            else if ((section == Section::Primary || section == Section::Additional) && !ActiveLine(line).empty())
             {
                 const auto first = line.find_first_of(" \t");
                 actual.push_back(NormalizeDebianRecord(first == std::string::npos ? line : line.substr(first + 1)));
@@ -1679,13 +1727,13 @@ Result<bool> CheckDebianAdministration(ContextInterface& context)
                 const auto record = NormalizeDebianRecord(first == std::string::npos ? line : line.substr(first + 1));
                 const bool stockUmask =
                     (std::string(type) == "session" || std::string(type) == "session-noninteractive") && record == "optional pam_umask.so";
-                if (state != 2 || (record != "requisite pam_deny.so" && record != "required pam_permit.so" && !stockUmask))
+                if (section != Section::Fallback || (record != "requisite pam_deny.so" && record != "required pam_permit.so" && !stockUmask))
                 {
                     return Error("Administrator PAM records outside the vendor-managed blocks; merge refused", ENOTSUP);
                 }
             }
         }
-        if (state != 4 || actual != expected)
+        if (section != Section::Finished || actual != expected)
         {
             return Error("Administrator edits or inconsistent pam-auth-update state in common-" + std::string(type) + "; merge refused", ENOTSUP);
         }
@@ -1693,15 +1741,21 @@ Result<bool> CheckDebianAdministration(ContextInterface& context)
     return true;
 }
 
-Result<std::set<std::string>> DebianSelections(const std::string& output)
+struct DebianProfileSelection
+{
+    std::string text;
+    std::set<std::string> names;
+};
+
+Result<DebianProfileSelection> DebianSelections(const std::string& output)
 {
     const auto response = TrimWhiteSpaces(output);
     if (response.find("0 ") != 0 || response.find_first_of("\r\n") != std::string::npos)
     {
         return Error("Cannot read debconf PAM profile selection", EIO);
     }
-    std::set<std::string> selections;
-    std::istringstream names(response.substr(2));
+    DebianProfileSelection selection{TrimWhiteSpaces(response.substr(2)), {}};
+    std::istringstream names(selection.text);
     std::string name;
     while (std::getline(names, name, ','))
     {
@@ -1710,13 +1764,14 @@ Result<std::set<std::string>> DebianSelections(const std::string& output)
         {
             return Error("Invalid installed PAM profile identifier", EINVAL);
         }
-        selections.insert(name);
+        selection.names.insert(name);
     }
-    return selections;
+    return selection;
 }
 
 Result<bool> ValidateDebianFaillock(const PasswordPolicyOptionParams& params, ContextInterface& context)
 {
+    const std::string successPrefix = "success=";
     auto auth = context.GetFileContents(context.GetSpecialFilePath("/etc/pam.d/common-auth"));
     auto account = context.GetFileContents(context.GetSpecialFilePath("/etc/pam.d/common-account"));
     if (!auth.HasValue() || !account.HasValue())
@@ -1729,6 +1784,9 @@ Result<bool> ValidateDebianFaillock(const PasswordPolicyOptionParams& params, Co
     {
         return Error("Malformed generated Debian PAM stack", EINVAL);
     }
+    if (std::any_of(entries->begin(), entries->end(), [](const PamEntry& entry) { return entry.type == "auth" && IsUninspectedInclude(entry); }) ||
+        std::any_of(accounts->begin(), accounts->end(), [](const PamEntry& entry) { return entry.type == "account" && IsUninspectedInclude(entry); }))
+        return Error("Cannot verify included Debian faillock PAM stack", ENOTSUP);
     bool preauth = false;
     bool failure = false;
     bool deny = false;
@@ -1774,10 +1832,11 @@ Result<bool> ValidateDebianFaillock(const PasswordPolicyOptionParams& params, Co
         }
         else if (entry.module == "pam_unix.so" || entry.module == "pam_sss.so" || entry.module == "pam_ldap.so")
         {
-            const auto success = entry.control.find("success=");
+            const auto success = entry.control.find(successPrefix);
             const auto end = entry.control.find(' ', success);
-            auto jump = success == std::string::npos ? Result<int>(Error("Missing success action", EINVAL)) :
-                                                       TryStringToInt(entry.control.substr(success + 8, end - success - 8));
+            auto jump = success == std::string::npos ?
+                            Result<int>(Error("Missing success action", EINVAL)) :
+                            TryStringToInt(entry.control.substr(success + successPrefix.size(), end - success - successPrefix.size()));
             if (!preauth || failure || entry.control.find("default=ignore") == std::string::npos || !jump.HasValue() ||
                 index + 1 + static_cast<size_t>(jump.Value()) <= denyIndex || index + 1 + static_cast<size_t>(jump.Value()) >= entries->size() ||
                 failureIndex >= denyIndex)
@@ -1810,16 +1869,17 @@ Result<bool> ValidateDebianFaillock(const PasswordPolicyOptionParams& params, Co
     for (size_t index = 0; index < resetIndex; ++index)
     {
         const auto& entry = accounts.Value()[index];
-        const auto success = entry.control.find("success=");
-        if (entry.control == "sufficient" ||
-            (success != std::string::npos && (entry.control.substr(success + 8, 4) == "done" || entry.control.substr(success + 8, 3) == "die")))
+        const auto success = entry.control.find(successPrefix);
+        if (entry.control == "sufficient" || (success != std::string::npos && (entry.control.substr(success + successPrefix.size(), 4) == "done" ||
+                                                                                  entry.control.substr(success + successPrefix.size(), 3) == "die")))
         {
             return Error("Account success can bypass the Debian faillock reset", ENOTSUP);
         }
         if (success != std::string::npos)
         {
-            const auto end = entry.control.find_first_of(" ]", success + 8);
-            auto jump = TryStringToInt(entry.control.substr(success + 8, end - success - 8));
+            const auto start = success + successPrefix.size();
+            const auto end = entry.control.find_first_of(" ]", start);
+            auto jump = TryStringToInt(entry.control.substr(start, end - start));
             if (jump.HasValue() && (jump.Value() < 0 || index + 1 + static_cast<size_t>(jump.Value()) > resetIndex))
             {
                 return Error("Account success jump bypasses the Debian faillock reset", ENOTSUP);
@@ -1852,12 +1912,12 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
     transaction.debian = "DEBIAN_FRONTEND=noninteractive " + QuotePolicy(executable);
     auto current =
         context.ExecuteCommand("printf 'GET libpam-runtime/profiles\\n' | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
-    auto selections = current.HasValue() ? DebianSelections(current.Value()) : Result<std::set<std::string>>(current.Error());
+    auto selections = current.HasValue() ? DebianSelections(current.Value()) : Result<DebianProfileSelection>(current.Error());
     if (!selections.HasValue())
     {
         return selections.Error();
     }
-    transaction.originalProfiles = TrimWhiteSpaces(current->substr(2));
+    transaction.originalProfiles = selections->text;
     const auto retained = [&](const std::string& type) -> Result<std::vector<std::string>> {
         auto content = context.GetFileContents(context.GetSpecialFilePath("/etc/pam.d/common-" + type));
         auto entries = content.HasValue() ? PamEntries(content.Value()) : Result<std::vector<PamEntry>>(content.Error());
@@ -1909,14 +1969,14 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
     {
         for (const auto& path : {std::string("/etc/pam.d/common-") + type, std::string("/var/lib/pam/") + type})
         {
-            auto saved = SnapshotPolicy(transaction, context.GetSpecialFilePath(path), context);
+            auto saved = SnapshotPolicy(transaction, context.GetSpecialFilePath(path));
             if (!saved.HasValue())
             {
                 return saved.Error();
             }
         }
     }
-    auto seen = SnapshotPolicy(transaction, context.GetSpecialFilePath("/var/lib/pam/seen"), context);
+    auto seen = SnapshotPolicy(transaction, context.GetSpecialFilePath("/var/lib/pam/seen"));
     if (!seen.HasValue())
     {
         return seen.Error();
@@ -1932,9 +1992,14 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
     }
     else
     {
-        int firstPriority = -1025;
+        // pam-auth-update sorts descending. Reserve both ends of the auth provider range,
+        // and give the additional account reset a low priority to run after account checks.
+        constexpr int PreauthPriority = 1024;
+        constexpr int AuthfailPriority = -1024;
+        constexpr int AccountResetPriority = -1048576;
+        int firstPriority = AuthfailPriority - 1;
         std::string firstProfile;
-        for (const auto& name : selections.Value())
+        for (const auto& name : selections->names)
         {
             auto profile = context.GetFileContents(context.GetSpecialFilePath("/usr/share/pam-configs/" + name));
             if (!profile.HasValue())
@@ -1945,8 +2010,8 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
             const auto end = profile->find('\n', priority);
             auto number = priority == std::string::npos ? Result<int>(Error("Missing profile priority", EINVAL)) :
                                                           TryStringToInt(TrimWhiteSpaces(profile->substr(priority + 9, end - priority - 9)));
-            if (profile->find("Auth-Type: Primary") != std::string::npos && (!number.HasValue() || number.Value() >= 1024 || number.Value() <= -1024) &&
-                name.find("kompli-faillock-") != 0)
+            if (profile->find("Auth-Type: Primary") != std::string::npos &&
+                (!number.HasValue() || number.Value() >= PreauthPriority || number.Value() <= AuthfailPriority) && name.find("kompli-faillock-") != 0)
             {
                 return Error("Installed provider priority conflicts with Debian faillock boundaries", ENOTSUP);
             }
@@ -1979,18 +2044,21 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
         }
         const std::map<std::string, std::string> profiles = {
             {"kompli-faillock-preauth",
-                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock preauth and account reset\nDefault: no\nPriority: 1024\n"
-                "Auth-Type: Primary\nAuth:\n\trequisite pam_faillock.so preauth\n"},
+                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock preauth and account reset\nDefault: no\nPriority: " + std::to_string(PreauthPriority) +
+                    "\n"
+                    "Auth-Type: Primary\nAuth:\n\trequisite pam_faillock.so preauth\n"},
             {"kompli-faillock-authfail",
-                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock authentication failures\nDefault: no\nPriority: -1024\n"
-                "Auth-Type: Primary\nAuth:\n\trequired pam_faillock.so authfail\n"},
+                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock authentication failures\nDefault: no\nPriority: " + std::to_string(AuthfailPriority) +
+                    "\n"
+                    "Auth-Type: Primary\nAuth:\n\trequired pam_faillock.so authfail\n"},
             {"kompli-faillock-reset",
-                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock successful account reset\nDefault: no\nPriority: -1048576\n"
-                "Account-Type: Additional\nAccount:\n\trequired pam_faillock.so\n"}};
+                "# Managed by kompli PasswordPolicyOption\nName: Kompli faillock successful account reset\nDefault: no\nPriority: " + std::to_string(AccountResetPriority) +
+                    "\n"
+                    "Account-Type: Additional\nAccount:\n\trequired pam_faillock.so\n"}};
         for (const auto& profile : profiles)
         {
             const auto path = context.GetSpecialFilePath("/usr/share/pam-configs/" + profile.first);
-            auto existing = SavePolicyFile(path, context);
+            auto existing = SavePolicyFile(path);
             if (!existing.HasValue())
             {
                 return existing.Error();
@@ -2009,7 +2077,7 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
             {
                 return updated.Error();
             }
-            auto written = WriteManagedPolicy(transaction, path, updated.Value(), context);
+            auto written = WriteManagedPolicy(transaction, path, updated.Value());
             if (!written.HasValue())
             {
                 return written.Error();
@@ -2021,7 +2089,7 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
     std::string requestedProfile;
     while (requested >> requestedProfile)
     {
-        if (selections->count(requestedProfile) == 0)
+        if (selections->names.count(requestedProfile) == 0)
         {
             transaction.newlyEnabled += requestedProfile + " ";
         }
@@ -2034,15 +2102,15 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
     }
     auto post =
         context.ExecuteCommand("printf 'GET libpam-runtime/profiles\\n' | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
-    auto postSelections = post.HasValue() ? DebianSelections(post.Value()) : Result<std::set<std::string>>(post.Error());
-    auto expected = selections.Value();
+    auto postSelections = post.HasValue() ? DebianSelections(post.Value()) : Result<DebianProfileSelection>(post.Error());
+    auto expected = selections->names;
     std::istringstream enabled(transaction.debianProfiles);
     std::string name;
     while (enabled >> name)
     {
         expected.insert(name);
     }
-    if (!postSelections.HasValue() || postSelections.Value() != expected)
+    if (!postSelections.HasValue() || postSelections->names != expected)
     {
         return Error("pam-auth-update changed existing providers or did not enable the requested profiles", EIO);
     }
@@ -2087,7 +2155,7 @@ Result<bool> ManagedSuseHistory(ManagedPolicyTransaction& transaction, const Pas
         }
         for (const auto& path : {link, context.GetSpecialFilePath("/etc/pam.d/" + expected)})
         {
-            auto saved = SnapshotPolicy(transaction, path, context);
+            auto saved = SnapshotPolicy(transaction, path);
             if (!saved.HasValue())
                 return saved.Error();
             if (path != link && !S_ISREG(transaction.files.back().metadata.st_mode))
@@ -2334,7 +2402,7 @@ Result<bool> EnsureFaillockRuntime(ManagedPolicyTransaction& transaction, const 
     if (profile.empty())
     {
         profile = context.GetSpecialFilePath("/etc/tmpfiles.d") + "/kompli-faillock.conf";
-        auto original = SavePolicyFile(profile, context);
+        auto original = SavePolicyFile(profile);
         if (!original.HasValue())
             return original.Error();
         if (original->existed)
@@ -2345,8 +2413,7 @@ Result<bool> EnsureFaillockRuntime(ManagedPolicyTransaction& transaction, const 
         mode << std::oct << (existed ? prior.st_mode & 07777 : 0755);
         auto written = WriteManagedPolicy(transaction, profile,
             "d " + normalized(directory) + " " + mode.str() + " " + std::to_string(existed ? prior.st_uid : 0) + " " +
-                std::to_string(existed ? prior.st_gid : 0) + " -\n",
-            context);
+                std::to_string(existed ? prior.st_gid : 0) + " -\n");
         if (!written.HasValue())
             return written.Error();
     }
@@ -2456,7 +2523,7 @@ Result<bool> EnsureHistoryDatabase(ManagedPolicyTransaction& transaction, const 
         return false;
     if (geteuid() != 0)
         return Error("History database initialization requires root", EACCES);
-    auto snapshot = SnapshotPolicy(transaction, path, context);
+    auto snapshot = SnapshotPolicy(transaction, path);
     if (!snapshot.HasValue())
         return snapshot.Error();
     auto created = CreateFileContentsAtomic(path, "", 0600, &current);
@@ -2545,7 +2612,9 @@ Result<Status> AuditInlinePolicy(const PasswordPolicyOptionParams& params, Indic
             {
                 if (argument == params.option || argument.compare(0, params.option.size() + 1, params.option + "=") == 0)
                 {
-                    bool match = IsFlag(params) ? argument == params.option : MeetsTarget(argument.substr(params.option.size() + 1), params);
+                    const bool match = IsFlag(params) ?
+                                           argument == params.option :
+                                           argument.size() > params.option.size() + 1 && MeetsTarget(argument.substr(params.option.size() + 1), params);
                     matches = matches || match;
                     conflict = conflict || !match;
                 }
@@ -2613,12 +2682,12 @@ Result<Status> CompleteManagedPolicy(const PasswordPolicyOptionParams& requested
     if (params.policy != "pwhistory")
     {
         const auto path = ConfigPath(params, context);
-        auto saved = SavePolicyFile(path, context);
+        auto saved = SavePolicyFile(path);
         if (!saved.HasValue())
         {
             return fail(saved.Error());
         }
-        auto written = WriteManagedPolicy(transaction, path, UpdateConfig(saved->contents, params), context);
+        auto written = WriteManagedPolicy(transaction, path, UpdateConfig(saved->contents, params));
         if (!written.HasValue())
         {
             return fail(written.Error());
@@ -2864,4 +2933,4 @@ Result<Status> RemediatePasswordPolicyOption(const PasswordPolicyOptionParams& p
         return runtime.Error();
     return integration.HasValue() ? postAudit : Result<Status>(integration.Error());
 }
-} // namespace ComplianceEngine
+} // namespace Kompli
