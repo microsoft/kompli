@@ -10,6 +10,7 @@
 #include <MtaLocalOnly.h>
 #include <ProcedureMap.h>
 #include <arpa/inet.h>
+#include <cerrno>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <sys/socket.h>
@@ -250,6 +251,11 @@ TEST_F(EnsureMTAsLocalOnlyTest, V4MissingSsFailsAndProbeExecutionErrorsPropagate
     result = AuditMtaLocalOnly(params, indicators, mockContext);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(5, result.Error().code);
+
+    EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("ss -plntu"))).WillOnce(Return(Error("execution failed", ENOENT)));
+    result = AuditMtaLocalOnly(params, indicators, mockContext);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(ENOENT, result.Error().code);
 
     EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("ss -plntu"))).WillOnce(Return(Result<std::string>("")));
     EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("postconf -h inet_interfaces"))).WillOnce(Return(Error("execution failed", 6)));
