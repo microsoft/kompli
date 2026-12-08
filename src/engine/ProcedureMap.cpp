@@ -53,8 +53,8 @@ const char* Bindings<GsettingsValueParams>::names[] = {"schema", "key", "keyType
 // KernelModule.h:15
 const char* Bindings<KernelModuleUnavailableParams>::names[] = {"moduleName"};
 
-// LogFilePermissions.h:15
-const char* Bindings<LogFilePermissionsParams>::names[] = {"path"};
+// LogFilePermissions.h:19
+const char* Bindings<LogFilePermissionsParams>::names[] = {"path", "lowAccess"};
 
 // LoginDefsOption.h:24
 const char* Bindings<LoginDefsOptionParams>::names[] = {"option", "value", "comparison"};

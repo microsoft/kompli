@@ -465,9 +465,9 @@ template <>
 struct Bindings<LogFilePermissionsParams>
 {
     using T = LogFilePermissionsParams;
-    static constexpr size_t size = 1;
+    static constexpr size_t size = 2;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::path);
+    static constexpr auto members = std::make_tuple(&T::path, &T::lowAccess);
 };
 
 // Defines the bindings for the LoginDefsOptionParams structure.
