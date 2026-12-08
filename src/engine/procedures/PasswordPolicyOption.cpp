@@ -2709,16 +2709,15 @@ Result<Status> AuditHistoryConfig(const PasswordPolicyOptionParams& params, Indi
                     continue;
                 return contents.Error();
             }
-            auto lines = PamLines(contents.Value());
-            if (!lines.HasValue())
-                return lines.Error();
-            for (const auto& line : lines.Value())
+            auto entries = PamEntries(contents.Value());
+            if (!entries.HasValue())
+                return entries.Error();
+            for (const auto& entry : entries.Value())
             {
-                std::istringstream tokens(ToLower(line));
-                std::string type, control, module, arg;
-                tokens >> type >> control >> module;
-                if (type != "password" || (control != "required" && control != "requisite" && control != "sufficient") || module != "pam_pwhistory.so")
+                if (entry.type != "password" || entry.module != "pam_pwhistory.so")
                     continue;
+                std::istringstream tokens(entry.arguments);
+                std::string arg;
                 while (tokens >> arg)
                     if (arg.compare(0, 9, "remember=") == 0 && !enough(arg.substr(9)))
                         return indicators.NonCompliant(std::string(name) + " overrides the configured history depth: " + arg);
