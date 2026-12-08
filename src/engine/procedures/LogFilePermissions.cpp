@@ -162,8 +162,9 @@ const char* LowAccessMask(const std::string& name)
     for (auto pattern : {"lastlog", "lastlog.*", "wtmp", "wtmp.*", "wtmp-*", "README"})
         if (fnmatch(pattern, name.c_str(), 0) == 0)
             return "0113";
-    for (auto pattern : {"secure", "auth.log", "auth.log.*", "syslog", "syslog.*", "messages", "messages.*", "*.journal", "*.journal~", "kern.log",
-             "kern.log.*", "aide.log", "aide.log.*", "term.log", "term.log.*", "mail.log", "mail.log.*", "ufw.log", "ufw.log.*"})
+    for (auto pattern : {"secure", "secure.*", "secure-*", "auth.log", "auth.log.*", "syslog", "syslog.*", "syslog-*", "messages", "messages.*",
+             "messages-*", "*.journal", "*.journal~", "kern.log", "kern.log.*", "aide.log", "aide.log.*", "term.log", "term.log.*", "mail.log",
+             "mail.log.*", "ufw.log", "ufw.log.*"})
         if (fnmatch(pattern, name.c_str(), 0) == 0)
             return "0137";
     for (auto pattern : {"btmp", "btmp.*", "btmp-*", "SSSD", "sssd", "gdm", "gdm3"})
