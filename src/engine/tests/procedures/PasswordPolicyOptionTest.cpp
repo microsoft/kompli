@@ -811,6 +811,22 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, UnconfiguredElHistoryUsesInlineOption
     }
 }
 
+TEST_F(PrivilegedPasswordPolicyOptionTest, BenchmarkHistoryWriterUpdatesConfigEvenWhenInlinePolicyAlreadyMatches)
+{
+    ManagedAuthselectFixture("pwhistory", true);
+    params.syncHistoryConfig = true;
+    ASSERT_TRUE(RemediatePasswordPolicyOption(params, indicators, context).HasValue());
+    ExpectFile("remember = 24\n");
+    ASSERT_EQ(0, unlink(config.c_str()));
+    ASSERT_EQ(Status::NonCompliant, AuditPasswordPolicyOption(params, indicators, context).Value());
+    ASSERT_TRUE(RemediatePasswordPolicyOption(params, indicators, context).HasValue());
+    ExpectFile("remember = 24\n");
+    std::ofstream(config) << "remember = 36 # stricter\n";
+    ASSERT_EQ(Status::Compliant, AuditPasswordPolicyOption(params, indicators, context).Value());
+    ASSERT_TRUE(RemediatePasswordPolicyOption(params, indicators, context).HasValue());
+    ExpectFile("remember = 36 # stricter\n");
+}
+
 TEST_F(PasswordPolicyOptionTest, RejectsNssProviderDriftBeforeActivatingCopiedProfile)
 {
     ManagedAuthselectFixture();

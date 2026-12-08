@@ -50,6 +50,10 @@ Result<bool> Validate(const PasswordPolicyOptionParams& params)
         {"pwhistory", {{"remember", {1, MaxRememberedPasswords}}, {"enforce_for_root", {0, 0}}}},
     };
     const auto policy = ranges.find(params.policy);
+    if (params.syncHistoryConfig.Value() && (params.policy != "pwhistory" || !params.integratePam.Value()))
+    {
+        return Error("syncHistoryConfig requires managed pwhistory integration", EINVAL);
+    }
     if (policy == ranges.end())
     {
         return Error("Unsupported password policy: " + params.policy, EINVAL);
@@ -790,7 +794,8 @@ std::string UpdateConfig(const std::string& contents, const PasswordPolicyOption
         {
             found = true;
             const auto comment = line.find('#');
-            line = setting + (comment == std::string::npos ? "" : " " + line.substr(comment));
+            if (!params.syncHistoryConfig.Value() || !Matches(line, params))
+                line = setting + (comment == std::string::npos ? "" : " " + line.substr(comment));
         }
         updated += line;
         if (newline == std::string::npos)
@@ -2568,7 +2573,19 @@ Result<bool> EnsureHistoryDatabase(ManagedPolicyTransaction& transaction, const 
 
 Result<bool> EnsurePolicyLifecycle(ManagedPolicyTransaction& transaction, const PasswordPolicyOptionParams& params, ContextInterface& context)
 {
-    return params.policy == "pwhistory" ? EnsureHistoryDatabase(transaction, params, context) : EnsureFaillockRuntime(transaction, params, context);
+    if (params.policy != "pwhistory")
+        return EnsureFaillockRuntime(transaction, params, context);
+    auto database = EnsureHistoryDatabase(transaction, params, context);
+    if (!database.HasValue() || !params.syncHistoryConfig.Value())
+        return database;
+    const auto path = ConfigPath(params, context);
+    auto saved = SavePolicyFile(path);
+    if (!saved.HasValue())
+        return saved.Error();
+    if (!saved->link.empty())
+        return Error("Refusing to replace linked password history configuration", EINVAL);
+    const auto updated = UpdateConfig(saved->contents, params);
+    return updated == saved->contents ? Result<bool>(true) : WriteManagedPolicy(transaction, path, updated);
 }
 
 Result<Status> AuditInlinePolicy(const PasswordPolicyOptionParams& params, IndicatorsTree& indicators, ContextInterface& context)
@@ -2741,7 +2758,17 @@ Result<Status> AuditPasswordPolicyOption(const PasswordPolicyOptionParams& param
             {
                 return database.Error();
             }
-            return database.Value() ? inlineAudit : Result<Status>(indicators.NonCompliant("Active history database requires vendor lifecycle initialization"));
+            if (!database.Value())
+                return indicators.NonCompliant("Active history database requires vendor lifecycle initialization");
+            if (!params.syncHistoryConfig.Value())
+                return inlineAudit;
+            auto contents = ReadConfig(params, context);
+            if (!contents.HasValue())
+                return contents.Error().code == ENOENT ? Result<Status>(indicators.NonCompliant("Password history configuration missing")) :
+                                                         Result<Status>(contents.Error());
+            return UpdateConfig(contents.Value(), params) == contents.Value() ?
+                       inlineAudit :
+                       Result<Status>(indicators.NonCompliant("Password history configuration differs from target"));
         }
         if (!inlineAudit.HasValue())
         {
@@ -2819,7 +2846,7 @@ Result<Status> RemediatePasswordPolicyOption(const PasswordPolicyOptionParams& p
             auto audited = AuditInlinePolicy(params, indicators, context);
             if (audited.HasValue() && audited.Value() == Status::Compliant)
             {
-                auto database = EnsureHistoryDatabase(runtimeTransaction, params, context);
+                auto database = EnsurePolicyLifecycle(runtimeTransaction, params, context);
                 if (!database.HasValue())
                 {
                     auto rollback = RollbackManagedPolicy(runtimeTransaction, context);

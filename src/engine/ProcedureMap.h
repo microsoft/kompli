@@ -555,9 +555,9 @@ template <>
 struct Bindings<PasswordPolicyOptionParams>
 {
     using T = PasswordPolicyOptionParams;
-    static constexpr size_t size = 4;
+    static constexpr size_t size = 5;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::policy, &T::option, &T::value, &T::integratePam);
+    static constexpr auto members = std::make_tuple(&T::policy, &T::option, &T::value, &T::integratePam, &T::syncHistoryConfig);
 };
 
 // Defines the bindings for the SCEParams structure.

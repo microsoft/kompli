@@ -23,6 +23,10 @@ struct PasswordPolicyOptionParams
     /// Opt in to provider-preserving vendor PAM integration and policy database lifecycle.
     /// pattern: ^(true|false)$
     Optional<bool> integratePam = false;
+
+    /// Also maintain the benchmark's pwhistory.conf option when managing PAM history.
+    /// pattern: ^(true|false)$
+    Optional<bool> syncHistoryConfig = false;
 };
 
 Result<Status> AuditPasswordPolicyOption(const PasswordPolicyOptionParams& params, IndicatorsTree& indicators, ContextInterface& context);

@@ -80,8 +80,8 @@ const char* Bindings<NoShellAccountsLockedParams>::names[] = {"excludeUsers", "s
 // PackageInstalled.h:34
 const char* Bindings<PackageInstalledParams>::names[] = {"packageName", "minPackageVersion", "packageManager"};
 
-// PasswordPolicyOption.h:26
-const char* Bindings<PasswordPolicyOptionParams>::names[] = {"policy", "option", "value", "integratePam"};
+// PasswordPolicyOption.h:30
+const char* Bindings<PasswordPolicyOptionParams>::names[] = {"policy", "option", "value", "integratePam", "syncHistoryConfig"};
 
 // SCE.h:18
 const char* Bindings<SCEParams>::names[] = {"scriptName", "environment"};
