@@ -2665,7 +2665,7 @@ Result<Status> AuditHistoryConfig(const PasswordPolicyOptionParams& params, Indi
         std::string line;
         while (std::getline(lines, line))
         {
-            const auto active = ToLower(ActiveLine(line));
+            const auto active = ActiveLine(line);
             if (OptionName(active) != params.option)
                 continue;
             const auto eq = active.find('=');
