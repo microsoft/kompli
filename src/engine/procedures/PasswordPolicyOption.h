@@ -24,7 +24,7 @@ struct PasswordPolicyOptionParams
     /// pattern: ^(true|false)$
     Optional<bool> integratePam = false;
 
-    /// Also maintain the benchmark's pwhistory.conf option when managing PAM history.
+    /// Audit the CIS history option (including SUSE pam-config or EL inline overrides) and synchronize pwhistory.conf during managed repair.
     /// pattern: ^(true|false)$
     Optional<bool> syncHistoryConfig = false;
 };

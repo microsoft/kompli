@@ -493,6 +493,15 @@ protected:
         EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
     }
 
+    void SetBenchmarkHistoryParams()
+    {
+        params.policy = "pwhistory";
+        params.option = "remember";
+        params.value = "24";
+        params.integratePam = true;
+        params.syncHistoryConfig = true;
+    }
+
     void ExpectFile(const std::string& expected)
     {
         auto contents = Read(config);
@@ -809,6 +818,43 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, UnconfiguredElHistoryUsesInlineOption
         ASSERT_TRUE(audit.HasValue()) << audit.Error().message;
         EXPECT_EQ(Status::NonCompliant, audit.Value());
     }
+}
+
+TEST_F(PasswordPolicyOptionTest, BenchmarkHistoryChecksConfigurationAndWeakOverridesWithoutActivationOrDatabase)
+{
+    SetBenchmarkHistoryParams();
+    context.SetSpecialFilePath("/etc/os-release", context.MakeTempfile("ID=ol\nVERSION_ID=9\n"));
+    const auto stack = pamDirectory + "/password-auth";
+    context.SetSpecialFilePath("/etc/pam.d/password-auth", stack);
+    context.SetSpecialFilePath("/etc/pam.d/system-auth", pamDirectory + "/system-auth");
+    ASSERT_EQ(0, unlink(historyDatabase.c_str()));
+    std::ofstream(config) << "remember = 30 # retained\n";
+    EXPECT_EQ(Status::Compliant, AuditPasswordPolicyOption(params, indicators, context).Value());
+    std::ofstream(stack) << "password sufficient pam_pwhistory.so use_authtok remember=23\n";
+    EXPECT_EQ(Status::NonCompliant, AuditPasswordPolicyOption(params, indicators, context).Value());
+    std::ofstream(stack) << "password required pam_pwhistory.so remember=24 # remember=1\n";
+    std::ofstream(config) << "# remember=24\nremember = 23\n";
+    EXPECT_EQ(Status::NonCompliant, AuditPasswordPolicyOption(params, indicators, context).Value());
+    params.option = "enforce_for_root";
+    params.value = "true";
+    std::ofstream(config) << "enforce_for_root\n";
+    EXPECT_EQ(Status::Compliant, AuditPasswordPolicyOption(params, indicators, context).Value());
+}
+
+TEST_F(PasswordPolicyOptionTest, BenchmarkHistoryAcceptsSuseQueryWithoutConfig)
+{
+    SetBenchmarkHistoryParams();
+    context.SetSpecialFilePath("/etc/os-release", context.MakeTempfile("ID=sles\nVERSION_ID=15\n"));
+    context.SetSpecialFilePath("/usr/sbin/pam-config", "/mock/pam-config");
+    ASSERT_EQ(0, unlink(config.c_str()));
+    EXPECT_CALL(context, ExecuteCommand("'/mock/pam-config' --query --pwhistory"))
+        .WillOnce(testing::Return(std::string("password: remember=23\n")))
+        .WillRepeatedly(testing::Return(std::string("password: remember = 24 enforce_for_root\n")));
+    EXPECT_EQ(Status::NonCompliant, AuditPasswordPolicyOption(params, indicators, context).Value());
+    EXPECT_EQ(Status::Compliant, AuditPasswordPolicyOption(params, indicators, context).Value());
+    params.option = "enforce_for_root";
+    params.value = "true";
+    EXPECT_EQ(Status::Compliant, AuditPasswordPolicyOption(params, indicators, context).Value());
 }
 
 TEST_F(PrivilegedPasswordPolicyOptionTest, BenchmarkHistoryWriterUpdatesConfigEvenWhenInlinePolicyAlreadyMatches)

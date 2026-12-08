@@ -2646,6 +2646,88 @@ Result<Status> AuditInlinePolicy(const PasswordPolicyOptionParams& params, Indic
                    indicators.NonCompliant("Effective managed PAM policy is absent");
 }
 
+// CIS assesses the configured history option separately from module activation
+// and database initialization. Neither is a prerequisite for this option check.
+Result<Status> AuditHistoryConfig(const PasswordPolicyOptionParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    auto config = ReadConfig(params, context);
+    if (!config.HasValue() && config.Error().code != ENOENT)
+        return config.Error();
+    const auto target = IsFlag(params) ? 0 : std::stoi(params.value); // validated by the caller
+    const auto enough = [target](const std::string& text) {
+        auto count = TryStringToInt(text);
+        return count.HasValue() && count.Value() >= target && std::to_string(count.Value()) == text;
+    };
+    bool configured = false;
+    if (config.HasValue())
+    {
+        std::istringstream lines(config.Value());
+        std::string line;
+        while (std::getline(lines, line))
+        {
+            const auto active = ToLower(ActiveLine(line));
+            if (OptionName(active) != params.option)
+                continue;
+            const auto eq = active.find('=');
+            if (IsFlag(params) ?
+                    active == params.option :
+                    eq != std::string::npos && TrimWhiteSpaces(active.substr(0, eq)) == params.option && enough(TrimWhiteSpaces(active.substr(eq + 1))))
+            {
+                configured = true;
+                break;
+            }
+        }
+    }
+    if (configured && IsFlag(params))
+        return indicators.Compliant("Password history configuration enables " + params.option);
+    auto distribution = DistributionInfo::ParseEtcOsRelease(context.GetSpecialFilePath("/etc/os-release"));
+    if (!distribution.HasValue())
+        return distribution.Error();
+    if (distribution->distribution == LinuxDistribution::SUSE && !configured)
+    {
+        auto query = context.ExecuteCommand(QuotePolicy(context.GetSpecialFilePath("/usr/sbin/pam-config")) + " --query --pwhistory");
+        if (!query.HasValue())
+        {
+            if (query.Error().code == 1 || query.Error().code == 127)
+                return indicators.NonCompliant("pam-config did not report password history: " + query.Error().message);
+            return query.Error();
+        }
+        static const std::regex remember(R"(\bremember\s*=\s*([0-9]+)\b)");
+        std::smatch match;
+        configured = IsFlag(params) ? HasWord(query.Value(), params.option) : std::regex_search(query.Value(), match, remember) && enough(match[1].str());
+    }
+    if (!configured)
+        return indicators.NonCompliant("Password history option missing or below target: " + params.option);
+    if (distribution->distribution != LinuxDistribution::SUSE)
+    {
+        for (const auto* name : {"system-auth", "password-auth"})
+        {
+            auto contents = context.GetFileContents(context.GetSpecialFilePath(std::string("/etc/pam.d/") + name));
+            if (!contents.HasValue())
+            {
+                if (contents.Error().code == ENOENT)
+                    continue;
+                return contents.Error();
+            }
+            auto lines = PamLines(contents.Value());
+            if (!lines.HasValue())
+                return lines.Error();
+            for (const auto& line : lines.Value())
+            {
+                std::istringstream tokens(ToLower(line));
+                std::string type, control, module, arg;
+                tokens >> type >> control >> module;
+                if (type != "password" || (control != "required" && control != "requisite" && control != "sufficient") || module != "pam_pwhistory.so")
+                    continue;
+                while (tokens >> arg)
+                    if (arg.compare(0, 9, "remember=") == 0 && !enough(arg.substr(9)))
+                        return indicators.NonCompliant(std::string(name) + " overrides the configured history depth: " + arg);
+            }
+        }
+    }
+    return indicators.Compliant("Configured password history matches target: " + params.option);
+}
+
 Result<Status> CompleteManagedPolicy(const PasswordPolicyOptionParams& requested, IndicatorsTree& indicators, ContextInterface& context)
 {
     auto params = requested;
@@ -2739,6 +2821,8 @@ Result<Status> AuditPasswordPolicyOption(const PasswordPolicyOptionParams& param
     {
         return valid.Error();
     }
+    if (params.syncHistoryConfig.Value())
+        return AuditHistoryConfig(params, indicators, context);
     if (params.integratePam.Value())
     {
         auto inlineAudit = AuditInlinePolicy(params, indicators, context);
@@ -2760,15 +2844,7 @@ Result<Status> AuditPasswordPolicyOption(const PasswordPolicyOptionParams& param
             }
             if (!database.Value())
                 return indicators.NonCompliant("Active history database requires vendor lifecycle initialization");
-            if (!params.syncHistoryConfig.Value())
-                return inlineAudit;
-            auto contents = ReadConfig(params, context);
-            if (!contents.HasValue())
-                return contents.Error().code == ENOENT ? Result<Status>(indicators.NonCompliant("Password history configuration missing")) :
-                                                         Result<Status>(contents.Error());
-            return UpdateConfig(contents.Value(), params) == contents.Value() ?
-                       inlineAudit :
-                       Result<Status>(indicators.NonCompliant("Password history configuration differs from target"));
+            return inlineAudit;
         }
         if (!inlineAudit.HasValue())
         {
