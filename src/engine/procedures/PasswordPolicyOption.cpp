@@ -2674,7 +2674,10 @@ Result<Status> AuditHistoryConfig(const PasswordPolicyOptionParams& params, Indi
                     eq != std::string::npos && TrimWhiteSpaces(active.substr(0, eq)) == params.option && enough(TrimWhiteSpaces(active.substr(eq + 1))))
             {
                 configured = true;
-                break;
+            }
+            else
+            {
+                return indicators.NonCompliant("Password history option missing or below target: " + params.option);
             }
         }
     }
