@@ -4,6 +4,7 @@
 #include <MockContext.h>
 #include <NetworkTools.h>
 #include <arpa/inet.h>
+#include <cerrno>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -130,6 +131,45 @@ TEST_F(NetworkToolsTest, GetOpenPorts_CommandExecutionFails_ReturnsError)
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, 127);
     EXPECT_TRUE(result.Error().message.find("Failed to execute ss command") != std::string::npos);
+}
+
+TEST_F(NetworkToolsTest, GetOpenPorts_EvaluateStdoutPreservesRawEndpointsWithoutProcessDetails)
+{
+    const std::string output =
+        "tcp LISTEN 0 128 127.0.0.1%lo:25 *:*\n"
+        "tcp LISTEN 0 128 [::1]%lo:465 *:*\n"
+        "tcp LISTEN 0 128 0.0.0.0:25x *:*\n"
+        "tcp LISTEN 0 128 0.0.0.0:025 *:*\n"
+        "tcp LISTEN 0 128 0.0.0.0:65561 *:*\n";
+    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    auto defaults = GetOpenPorts(mockContext);
+    ASSERT_TRUE(defaults.HasValue());
+    EXPECT_TRUE(defaults.Value().empty());
+
+    EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("ss -plntu"))).WillOnce(Return(Result<std::string>(output)));
+    auto result = GetOpenPorts(mockContext, OpenPortsQueryMode::EvaluateStdout);
+    ASSERT_TRUE(result.HasValue());
+    ASSERT_EQ(result.Value().size(), 2u);
+    VerifyOpenPort(result.Value()[0], AF_INET, SOCK_STREAM, "127.0.0.1", 25);
+    EXPECT_EQ(result.Value()[0].localAddress, "127.0.0.1%lo:25");
+    EXPECT_EQ(result.Value()[1].family, AF_UNSPEC);
+    EXPECT_EQ(result.Value()[1].port, 465);
+    EXPECT_EQ(result.Value()[1].localAddress, "[::1]%lo:465");
+}
+
+TEST_F(NetworkToolsTest, GetOpenPorts_EvaluateStdoutDistinguishesMissingSsFromExecutionFailure)
+{
+    EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("ss -plntu"))).WillOnce(Return(Result<std::string>("ss unavailable\n")));
+    auto result = GetOpenPorts(mockContext, OpenPortsQueryMode::EvaluateStdout);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(result.Error().code, ENOENT);
+    EXPECT_EQ(result.Error().message, "ss unavailable");
+
+    EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("ss -plntu"))).WillOnce(Return(Error("execution failed", ENOENT)));
+    result = GetOpenPorts(mockContext, OpenPortsQueryMode::EvaluateStdout);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(result.Error().code, ENOENT);
+    EXPECT_EQ(result.Error().message, "Failed to execute ss command: execution failed");
 }
 
 TEST_F(NetworkToolsTest, GetOpenPorts_EmptyOutput_ReturnsEmptyVector)

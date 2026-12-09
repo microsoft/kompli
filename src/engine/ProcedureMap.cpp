@@ -62,7 +62,7 @@ const char* Bindings<LoginDefsOptionParams>::names[] = {"option", "value", "comp
 // MountPointExists.h:15
 const char* Bindings<MountPointExistsParams>::names[] = {"mountPoint"};
 
-// MtaLocalOnly.h:32
+// MtaLocalOnly.h:35
 const char* Bindings<MtaLocalOnlyParams>::names[] = {"configurationVersion"};
 
 // NameserverCount.h:16
@@ -77,8 +77,8 @@ const char* Bindings<NoDuplicateEntriesParams>::names[] = {"filename", "delimite
 // NoShellAccountsLocked.h:21
 const char* Bindings<NoShellAccountsLockedParams>::names[] = {"excludeUsers", "skipBelowUidMin", "skipInvalidShells"};
 
-// PackageInstalled.h:34
-const char* Bindings<PackageInstalledParams>::names[] = {"packageName", "minPackageVersion", "packageManager"};
+// PackageInstalled.h:37
+const char* Bindings<PackageInstalledParams>::names[] = {"packageName", "minPackageVersion", "packageManager", "latestPackageVersion"};
 
 // PasswordPolicyOption.h:30
 const char* Bindings<PasswordPolicyOptionParams>::names[] = {"policy", "option", "value", "integratePam", "syncHistoryConfig"};

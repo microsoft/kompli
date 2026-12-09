@@ -2,6 +2,8 @@
 // Licensed under the MIT License.
 
 #include <NetworkTools.h>
+#include <cerrno>
+#include <limits>
 #include <sstream>
 
 namespace Kompli
@@ -23,12 +25,20 @@ bool OpenPort::IsLocal() const
     return false;
 }
 
-Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context)
+Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context, OpenPortsQueryMode mode)
 {
-    auto result = context.ExecuteCommand("ss -ptuln");
+    const bool evaluateStdout = (mode == OpenPortsQueryMode::EvaluateStdout);
+    auto result = context.ExecuteCommand(evaluateStdout ? "if command -v ss >/dev/null 2>&1; then ss -plntu 2>/dev/null || true; "
+                                                          "else printf '%s\\n' 'ss unavailable'; fi" :
+                                                          "ss -ptuln");
     if (!result.HasValue())
     {
         return Error("Failed to execute ss command: " + result.Error().message, result.Error().code);
+    }
+    if (evaluateStdout && result.Value() == "ss unavailable\n")
+    {
+        OsConfigLogError(context.GetLogHandle(), "ss unavailable");
+        return Error("ss unavailable", ENOENT);
     }
     std::vector<OpenPort> openPorts;
     std::istringstream stream(result.Value());
@@ -42,11 +52,12 @@ Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context)
         }
         std::istringstream iss(line);
         std::string netid, state, recvq, sendq, local, peer, process;
-        if (!(iss >> netid >> state >> recvq >> sendq >> local >> peer >> process))
+        if (!(iss >> netid >> state >> recvq >> sendq >> local >> peer) || (!evaluateStdout && !(iss >> process)))
         {
             continue; // Skip lines that don't match expected format
         }
-        OpenPort openPort;
+        OpenPort openPort{};
+        openPort.localAddress = local;
         if (netid == "tcp")
         {
             openPort.type = SOCK_STREAM;
@@ -68,7 +79,16 @@ Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context)
         }
         try
         {
-            openPort.port = static_cast<unsigned short>(std::stoi(local.substr(pos + 1)));
+            const auto portString = local.substr(pos + 1);
+            size_t consumed = 0;
+            const int port = std::stoi(portString, &consumed);
+            if (evaluateStdout &&
+                (consumed != portString.size() || port < 0 || port > std::numeric_limits<unsigned short>::max() || portString != std::to_string(port)))
+            {
+                OsConfigLogError(context.GetLogHandle(), "Invalid port number: %s", portString.c_str());
+                continue;
+            }
+            openPort.port = static_cast<unsigned short>(port);
         }
         catch (const std::exception& e)
         {
@@ -102,6 +122,11 @@ Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context)
             if (r <= 0)
             {
                 OsConfigLogError(context.GetLogHandle(), "Invalid IP address: %s", ip.c_str());
+                if (evaluateStdout)
+                {
+                    openPort.family = AF_UNSPEC;
+                    openPorts.push_back(std::move(openPort));
+                }
                 continue;
             }
             openPort.family = AF_INET6;
