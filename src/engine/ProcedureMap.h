@@ -465,9 +465,9 @@ template <>
 struct Bindings<LogFilePermissionsParams>
 {
     using T = LogFilePermissionsParams;
-    static constexpr size_t size = 1;
+    static constexpr size_t size = 2;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::path);
+    static constexpr auto members = std::make_tuple(&T::path, &T::lowAccess);
 };
 
 // Defines the bindings for the LoginDefsOptionParams structure.
@@ -555,9 +555,9 @@ template <>
 struct Bindings<PasswordPolicyOptionParams>
 {
     using T = PasswordPolicyOptionParams;
-    static constexpr size_t size = 4;
+    static constexpr size_t size = 5;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::policy, &T::option, &T::value, &T::integratePam);
+    static constexpr auto members = std::make_tuple(&T::policy, &T::option, &T::value, &T::integratePam, &T::syncHistoryConfig);
 };
 
 // Defines the bindings for the SCEParams structure.

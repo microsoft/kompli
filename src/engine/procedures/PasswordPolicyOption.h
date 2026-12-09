@@ -23,6 +23,10 @@ struct PasswordPolicyOptionParams
     /// Opt in to provider-preserving vendor PAM integration and policy database lifecycle.
     /// pattern: ^(true|false)$
     Optional<bool> integratePam = false;
+
+    /// Audit the CIS history option (including SUSE pam-config or EL inline overrides) and synchronize pwhistory.conf during managed repair.
+    /// pattern: ^(true|false)$
+    Optional<bool> syncHistoryConfig = false;
 };
 
 Result<Status> AuditPasswordPolicyOption(const PasswordPolicyOptionParams& params, IndicatorsTree& indicators, ContextInterface& context);

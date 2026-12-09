@@ -18,6 +18,11 @@
                 "path": {
                   "type": "string",
                   "description": "Path to log directory to check, default /var/log"
+                },
+                "lowAccess": {
+                  "type": "string",
+                  "description": "Apply the CIS low-access logfile profile rather than the standard profile.",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((true|false))$|(^(true|false)$))"
                 }
               }
             }
@@ -42,6 +47,11 @@
                 "path": {
                   "type": "string",
                   "description": "Path to log directory to check, default /var/log"
+                },
+                "lowAccess": {
+                  "type": "string",
+                  "description": "Apply the CIS low-access logfile profile rather than the standard profile.",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((true|false))$|(^(true|false)$))"
                 }
               }
             }
