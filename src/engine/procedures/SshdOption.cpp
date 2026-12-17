@@ -135,7 +135,17 @@ Result<std::vector<std::string>> GetAllMatches(ContextInterface& context)
 
     return allMatches;
 }
-Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& context, const std::string& extraConfig, const std::string& matchContext)
+
+// An empty optional means sshd could not report any settings because its runtime directory is missing.
+using SshdOptions = std::map<std::string, std::string>;
+Result<Optional<SshdOptions>> SshdTestFailure(const Error& error, const std::string& command)
+{
+    if (TrimWhiteSpaces(error.message) == "Missing privilege separation directory: /run/sshd")
+        return Optional<SshdOptions>{};
+    return Error("Failed to execute " + command + ": " + error.message, error.code);
+}
+
+Result<Optional<SshdOptions>> GetSshdOptions(ContextInterface& context, const std::string& extraConfig, const std::string& matchContext)
 {
     std::string sshdCommand = "/usr/sbin/sshd -T";
     if (!extraConfig.empty())
@@ -152,7 +162,7 @@ Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& cont
         auto sshdTestOutput = context.ExecuteCommand(sshdCommand + " 2>&1");
         if (!sshdTestOutput.HasValue())
         {
-            return Error("Failed to execute sshd -T command: " + sshdTestOutput.Error().message, sshdTestOutput.Error().code);
+            return SshdTestFailure(sshdTestOutput.Error(), "sshd -T command");
         }
         if (sshdTestOutput.Value().find("match group") != std::string::npos || sshdTestOutput.Value().find("Match group") != std::string::npos)
         {
@@ -179,7 +189,7 @@ Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& cont
     auto output = context.ExecuteCommand(sshdCommand);
     if (!output.HasValue())
     {
-        return Error("Failed to execute " + sshdCommand + ": " + output.Error().message, output.Error().code);
+        return SshdTestFailure(output.Error(), sshdCommand);
     }
 
     auto configOutput = output.Value();
@@ -202,7 +212,7 @@ Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& cont
             options[currentOption] = optionValue;
         }
     }
-    return options;
+    return Optional<SshdOptions>(std::move(options));
 }
 
 // Helper for evaluating delimited numeric limits such as MaxStartups style values.
@@ -392,9 +402,7 @@ static Result<Status> EvaluateSshdOption(const std::map<std::string, std::string
         return Error("Unsupported op '" + op + "'", EINVAL);
     }
 }
-} // namespace
-
-Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& indicators, ContextInterface& context)
+Result<Optional<Status>> CheckSshdOption(const SshdOptionParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {
     auto log = context.GetLogHandle();
     std::vector<std::string> options = params.option.items;
@@ -455,7 +463,7 @@ Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& i
         }
         if (allMatches.Value().empty())
         {
-            return indicators.Compliant("No Match blocks in SSH daemon configuration, skipping Match evaluation");
+            return Optional<Status>(indicators.Compliant("No Match blocks in SSH daemon configuration, skipping Match evaluation"));
         }
         for (auto& match : allMatches.Value())
         {
@@ -487,29 +495,42 @@ Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& i
         auto sshdConfig = GetSshdOptions(context, extraConfig, matchMode.ValueOr(""));
         if (!sshdConfig.HasValue())
         {
-            // A failure to *evaluate* the sshd configuration (e.g. sshd -T could not run, or a
-            // Match context could not be simulated) is an engine error, not evidence that the
-            // system is non-compliant. Reporting it as NonCompliant produces a false negative;
-            // propagate it as an Error so it is surfaced as "could not evaluate" and honored by
-            // kompli's --continue-on-error handling.
             return Error("Failed to get sshd options: " + sshdConfig.Error().message, sshdConfig.Error().code);
         }
+        if (!sshdConfig->HasValue())
+            return Optional<Status>{};
         for (auto const& option : options)
         {
             OsConfigLogInfo(log, "Evaluating SSH daemon option '%s' in mode '%s' with op '%s' against value '%s'", option.c_str(),
                 matchMode.HasValue() ? matchMode.Value().c_str() : "regular", std::to_string(op).c_str(), params.value.c_str());
-            auto result = EvaluateSshdOption(sshdConfig.Value(), option, params.value, std::to_string(op), valueRegexes, matchMode, indicators);
+            auto result = EvaluateSshdOption(sshdConfig->Value(), option, params.value, std::to_string(op), valueRegexes, matchMode, indicators);
             if (!result.HasValue())
             {
                 return result.Error();
             }
             if (result.Value() == Status::NonCompliant)
             {
-                return result.Value();
+                return Optional<Status>(result.Value());
             }
         }
     }
-    return indicators.Compliant("All options are compliant");
+    return Optional<Status>(indicators.Compliant("All options are compliant"));
+}
+
+Status ReportMissingSshdDirectory(IndicatorsTree& indicators)
+{
+    return indicators.NonCompliant(
+        "Effective SSH settings could not be evaluated because /run/sshd is missing. "
+        "Check the SSH service and, when safe, run 'systemctl restart ssh' and rescan.");
+}
+} // namespace
+
+Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    auto result = CheckSshdOption(params, indicators, context);
+    if (!result.HasValue())
+        return result.Error();
+    return result->HasValue() ? result->Value() : ReportMissingSshdDirectory(indicators);
 }
 
 namespace
@@ -885,13 +906,14 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& requested, Indicators
         return patterns.Error();
     }
     const auto satisfiesAudit = [&](const std::string& value) { return SatisfiesSshdAudit(params, patterns.Value(), value); };
-    auto before = AuditSshdOption(params, indicators, context);
-    if (!before.HasValue())
-    {
-        return before;
-    }
+    auto check = CheckSshdOption(params, indicators, context);
+    if (!check.HasValue())
+        return check.Error();
+    if (!check->HasValue())
+        return ReportMissingSshdDirectory(indicators);
+    const auto before = check->Value();
     const auto& option = params.option.items.front();
-    if (before.Value() == Status::Compliant && option != "permitrootlogin" && option != "gssapiauthentication" && option != "disableforwarding")
+    if (before == Status::Compliant && option != "permitrootlogin" && option != "gssapiauthentication" && option != "disableforwarding")
     {
         auto service = SshdReloadService(context);
         if (!service.HasValue())
@@ -922,7 +944,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& requested, Indicators
             return globals.Error();
         }
         auto updated = globals.Value();
-        if (source.first == path && before.Value() != Status::Compliant)
+        if (source.first == path && before != Status::Compliant)
         {
             updated = "# kompli: explicit global SSH option\n" + params.option.items.front() + " " + params.remediationValue.Value() + "\n" + updated;
         }
@@ -936,7 +958,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& requested, Indicators
     {
         return service.Error();
     }
-    if (changes.empty() && before.Value() == Status::Compliant)
+    if (changes.empty() && before == Status::Compliant)
         return indicators.Compliant("SSH effective value and global declarations already satisfy the explicit target");
     auto syntax = context.ExecuteCommand("/usr/sbin/sshd -t");
     if (!syntax.HasValue())

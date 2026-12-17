@@ -364,6 +364,12 @@ Boolean targets only harden the setting; numeric targets have bounded positive
 ranges. The target must satisfy the original audit predicate, including customer
 overrides, before any write. Values are never inferred from regular expressions.
 
+If `sshd -T` reports only `Missing privilege separation directory: /run/sshd`,
+the CIS check reports `NonCompliant`: no effective option value was available.
+This can happen with socket-activated SSH. Remediation does not create the
+directory, edit SSH settings, or restart the service in this case. Check the
+service and rescan after it starts. Other command failures remain evaluation errors.
+
 Already-compliant rules and stricter compliant numeric values are not changed.
 For a required change, the main
 configuration must be a regular, non-hardlinked file. All includes are inspected
