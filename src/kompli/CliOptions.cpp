@@ -35,6 +35,7 @@ void PrintHelp(const std::string& programName)
     std::cout << "\n";
     std::cout << "run options:\n";
     std::cout << "\t-e, --continue-on-error\tSkip rules that fail due to engine errors and continue processing. Returns 1 if any error occurred.\n";
+    std::cout << "\t    --show-only-executed-rules\tOmit rules not selected by the plan from the result JSON.\n";
     std::cout << "\tfilename\tThe plan file to execute. Required: the file must be supplied on disk; stdin ('-') is not supported for definitions.\n";
     std::cout << "\n";
     std::cout << "plan options:\n";
@@ -67,7 +68,8 @@ enum
     kRemediateOpt,
     kEnforceOpt,
     kParamOpt,
-    kPinOpt
+    kPinOpt,
+    kShowOnlyExecutedRulesOpt
 };
 
 // Command line parser using getopt_long.
@@ -91,8 +93,8 @@ Result<Options> ParseCommandLine(const int argc, char* argv[])
         {"telemetry", no_argument, nullptr, 't'},
 #endif // BUILD_TELEMETRY
         {"audit", required_argument, nullptr, kAuditOpt}, {"remediate", required_argument, nullptr, kRemediateOpt},
-        {"enforce", required_argument, nullptr, kEnforceOpt}, {"param", required_argument, nullptr, kParamOpt},
-        {"pin", required_argument, nullptr, kPinOpt}, {nullptr, 0, nullptr, 0}};
+        {"enforce", required_argument, nullptr, kEnforceOpt}, {"param", required_argument, nullptr, kParamOpt}, {"pin", required_argument, nullptr, kPinOpt},
+        {"show-only-executed-rules", no_argument, nullptr, kShowOnlyExecutedRulesOpt}, {nullptr, 0, nullptr, 0}};
 
     auto result = Options{};
     int opt = getopt_long(argc, argv, short_opts, long_opts, nullptr);
@@ -119,6 +121,9 @@ Result<Options> ParseCommandLine(const int argc, char* argv[])
 #endif // BUILD_TELEMETRY
             case 'e':
                 result.continueOnError = true;
+                break;
+            case kShowOnlyExecutedRulesOpt:
+                result.showOnlyExecutedRules = true;
                 break;
             case 'l':
                 if (optarg[0] == '\0')
@@ -289,6 +294,11 @@ Result<Options> ParseCommandLine(const int argc, char* argv[])
     // actually uses (run's canonical-JSON surface stays free of presentation
     // flags; render stays free of scan flags; plan's toggles/output stay off
     // every other subcommand).
+    if (result.showOnlyExecutedRules && Command::Run != result.command)
+    {
+        return Error("--show-only-executed-rules is only valid for 'run'.");
+    }
+
     if (Command::Render == result.command)
     {
         // Default the renderer when none was supplied.
