@@ -105,6 +105,37 @@ TEST_F(EnsureSshdOptionTest, SimpleConfigOptionExists)
     ASSERT_TRUE(mFormatter.Format(mIndicators).Value().find("Option 'permitrootlogin' has a compliant value 'no'") != std::string::npos);
 }
 
+TEST_F(EnsureSshdOptionTest, MissingRuntimeDirectoryIsNonCompliant)
+{
+    EXPECT_CALL(mContext, ExecuteCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteCommand(sshdSimpleCommand))
+        .WillOnce(Return(Result<std::string>(Error("Missing privilege separation directory: /run/sshd\r\n", 255))));
+    SshdOptionParams params;
+    params.option = {{"permitrootlogin"}};
+    params.value = "no";
+
+    auto result = AuditSshdOption(params, mIndicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::NonCompliant, result.Value());
+    const auto report = mFormatter.Format(mIndicators).Value();
+    EXPECT_NE(std::string::npos, report.find("could not be evaluated because /run/sshd is missing"));
+    EXPECT_NE(std::string::npos, report.find("rescan"));
+}
+
+TEST_F(EnsureSshdOptionTest, AdditionalSshdDiagnosticRemainsAnError)
+{
+    EXPECT_CALL(mContext, ExecuteCommand(sshdInitialCommand))
+        .WillOnce(Return(Result<std::string>(Error("Bad configuration option\nMissing privilege separation directory: /run/sshd\n", 255))));
+    SshdOptionParams params;
+    params.option = {{"permitrootlogin"}};
+    params.value = "no";
+
+    auto result = AuditSshdOption(params, mIndicators, mContext);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_NE(std::string::npos, result.Error().message.find("Bad configuration option"));
+    EXPECT_EQ(255, result.Error().code);
+}
+
 TEST_F(EnsureSshdOptionTest, SimpleConfigOptionMismatch)
 {
     EXPECT_CALL(mContext, ExecuteCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));

@@ -168,6 +168,17 @@ TEST_F(SshdOptionRemediationTest, AllMatchesRemainsAuditOnly)
     EXPECT_TRUE(commands.empty());
 }
 
+TEST_F(SshdOptionRemediationTest, MissingRuntimeDirectoryStopsBeforeAnyChanges)
+{
+    EXPECT_CALL(context, ExecuteCommand("/usr/sbin/sshd -T 2>&1"))
+        .WillOnce(testing::Return(Result<std::string>(Error("Missing privilege separation directory: /run/sshd\n", 255))));
+    auto result = RemediateSshdOption(params, indicators, context);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::NonCompliant, result.Value());
+    EXPECT_EQ(original, Read(config).Value());
+    EXPECT_TRUE(commands.empty());
+}
+
 TEST_F(SshdOptionRemediationTest, RejectsTargetThatDoesNotSatisfyCustomerAudit)
 {
     params.value = "^prohibit-password$";
