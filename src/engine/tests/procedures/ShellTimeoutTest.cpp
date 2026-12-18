@@ -43,6 +43,26 @@ protected:
     }
 };
 
+TEST_F(EnsureDefaultShellTimeoutIsConfiguredTest, LastNumericAssignmentRequiresBothLocalAttributes)
+{
+    const auto dir = mContext.GetTempdirPath();
+    mContext.SetSpecialFilePath("/etc/", dir);
+    mContext.SetSpecialFilePath("/usr/etc/profile.d/", dir);
+    mContext.SetSpecialFilePath("/etc/profile", mContext.MakeTempfile("export TMOUT\nreadonly TMOUT"));
+    const auto file = dir + "/sh.local";
+    for (const auto& sample : std::vector<std::pair<string, Status>>{{"# TMOUT=30", Status::NonCompliant}, {"TMOUT=15", Status::NonCompliant},
+             {"typeset -xr TMOUT=60", Status::Compliant}, {"TMOUT=80\nTMOUT=1\nreadonly TMOUT\nexport TMOUT", Status::Compliant},
+             {"typeset -xr TMOUT=60\nTMOUT=61", Status::NonCompliant}, {"typeset -xr TMOUT=0", Status::NonCompliant},
+             {"export TMOUT=2", Status::NonCompliant}, {"readonly TMOUT=3", Status::NonCompliant}})
+    {
+        std::ofstream(file) << sample.first;
+        const auto result = Kompli::AuditShellTimeoutPolicy({60}, mIndicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(sample.second, result.Value());
+    }
+    EXPECT_FALSE(Kompli::AuditShellTimeoutPolicy({0}, mIndicators, mContext).HasValue());
+}
+
 TEST_F(EnsureDefaultShellTimeoutIsConfiguredTest, NoSpecialFiles)
 {
     auto result = AuditShellTimeout(mIndicators, mContext);

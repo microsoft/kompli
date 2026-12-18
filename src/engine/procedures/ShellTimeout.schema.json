@@ -17,6 +17,28 @@
               "properties": {}
             }
           }
+        },
+        {
+          "type": "object",
+          "required": [
+            "ShellTimeoutPolicy"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "ShellTimeoutPolicy": {
+              "type": "object",
+              "required": [
+                "maximumSeconds"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "maximumSeconds": {
+                  "type": "string",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:([1-9][0-9]*)$|(^[1-9][0-9]*$))"
+                }
+              }
+            }
+          }
         }
       ]
     },

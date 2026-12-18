@@ -19,6 +19,15 @@ struct AideAttributesParams
 
 Result<Status> AuditAideAttributes(const AideAttributesParams& params, IndicatorsTree& indicators, ContextInterface& context);
 Result<Status> RemediateAideAttributes(const AideAttributesParams& params, IndicatorsTree& indicators, ContextInterface& context);
+
+struct AideReportDestinationParams
+{
+    /// Required URL scheme including its trailing colon
+    /// pattern: ^[A-Za-z][A-Za-z0-9+.-]*:$
+    std::string scheme;
+};
+
+Result<Status> AuditAideReportDestination(const AideReportDestinationParams& params, IndicatorsTree& indicators, ContextInterface& context);
 } // namespace Kompli
 
 #endif

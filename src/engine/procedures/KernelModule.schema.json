@@ -6,6 +6,39 @@
         {
           "type": "object",
           "required": [
+            "InstalledKernelModuleUnavailable"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "InstalledKernelModuleUnavailable": {
+              "type": "object",
+              "required": [
+                "lookupName",
+                "moduleType",
+                "moduleName"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "lookupName": {
+                  "type": "string",
+                  "description": "Directory name in the installed kernel trees"
+                },
+                "moduleType": {
+                  "type": "string",
+                  "description": "Module class directory",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((fs|net|drivers))$|(^(fs|net|drivers)$))"
+                },
+                "moduleName": {
+                  "type": "string",
+                  "description": "Module identifier used by the kernel and modprobe"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "KernelModuleUnavailable"
           ],
           "additionalProperties": false,

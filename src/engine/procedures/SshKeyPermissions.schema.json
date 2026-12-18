@@ -6,6 +6,21 @@
         {
           "type": "object",
           "required": [
+            "SshHostPrivateKeyPermissions"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "SshHostPrivateKeyPermissions": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "SshKeyPermissions"
           ],
           "additionalProperties": false,

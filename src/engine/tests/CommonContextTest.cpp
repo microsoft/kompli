@@ -23,6 +23,26 @@ TEST_F(CommonContextTest, ExecuteCommand_Success)
     EXPECT_NE(result.Value().find("test"), std::string::npos);
 }
 
+TEST_F(CommonContextTest, DebugLoggingDoesNotCopyProbeOutput)
+{
+    const auto path = mContext.GetTempdirPath() + "/command.log";
+    auto log = OpenLog(path.c_str(), nullptr);
+    ASSERT_NE(nullptr, log);
+    const auto level = GetLoggingLevel();
+    SetLoggingLevel(LoggingLevelDebug);
+    Kompli::CommonContext context(log, mContext.GetStatePath());
+    const auto output = context.ExecuteCommand("printf 'fixture-%s' observation");
+    SetLoggingLevel(level);
+    CloseLog(&log);
+    ASSERT_TRUE(output.HasValue());
+    EXPECT_EQ("fixture-observation", output.Value());
+    std::ifstream input(path);
+    std::ostringstream contents;
+    contents << input.rdbuf();
+    EXPECT_NE(std::string::npos, contents.str().find("Status: 0"));
+    EXPECT_EQ(std::string::npos, contents.str().find(output.Value()));
+}
+
 TEST_F(CommonContextTest, ExecuteCommand_EmptyOutput)
 {
     Kompli::CommonContext context(nullptr, mContext.GetStatePath());

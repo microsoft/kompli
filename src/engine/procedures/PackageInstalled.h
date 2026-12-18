@@ -34,5 +34,14 @@ struct PackageInstalledParams
 };
 
 Result<Status> AuditPackageInstalled(const PackageInstalledParams& params, IndicatorsTree& indicators, ContextInterface& context);
+
+struct InstalledPackageRequiredByParams
+{
+    /// Installed RPM package whose reverse dependencies are checked locally
+    /// pattern: ^[A-Za-z0-9][A-Za-z0-9+._-]{0,254}$
+    std::string packageName;
+};
+
+Result<Status> AuditInstalledPackageRequiredBy(const InstalledPackageRequiredByParams& params, IndicatorsTree& indicators, ContextInterface& context);
 } // namespace Kompli
 #endif // KOMPLI_PROCEDURES_PACKAGE_INSTALLED_H

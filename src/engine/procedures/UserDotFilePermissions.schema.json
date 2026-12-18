@@ -6,6 +6,21 @@
         {
           "type": "object",
           "required": [
+            "LocalUserDotFiles"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "LocalUserDotFiles": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "UserDotFilePermissions"
           ],
           "additionalProperties": false,

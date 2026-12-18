@@ -2,13 +2,16 @@
 #include <AtomicFile.h>
 #include <Separated.h>
 #include <StringTools.h>
+#include <SystemdCatConfig.h>
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
 #include <memory>
+#include <regex>
 #include <set>
 #include <sstream>
+#include <sys/stat.h>
 
 namespace Kompli
 {
@@ -97,6 +100,55 @@ std::string SetManagedRule(const std::string& contents, const std::string& canon
     return result;
 }
 } // anonymous namespace
+
+Result<Status> AuditAideReportDestination(const AideReportDestinationParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    static const std::regex scheme("[A-Za-z][A-Za-z0-9+.-]*:");
+    if (!std::regex_match(params.scheme, scheme))
+    {
+        return Error("Invalid AIDE report scheme", EINVAL);
+    }
+    for (const auto* location : {"/etc/aide/aide.conf", "/etc/aide.conf"})
+    {
+        const auto path = context.GetSpecialFilePath(location);
+        struct stat info;
+        if (stat(path.c_str(), &info) != 0)
+        {
+            if (errno == ENOENT)
+            {
+                continue;
+            }
+            return Error("Cannot inspect AIDE configuration", errno);
+        }
+        if (!S_ISREG(info.st_mode))
+        {
+            return Error("Expected a regular AIDE configuration file", EINVAL);
+        }
+        auto effective = SystemdCatConfig(path, context);
+        if (!effective.HasValue() && (effective.Error().code == 127 || effective.Error().code == ENOENT))
+        {
+            effective = context.GetFileContents(path);
+        }
+        if (!effective.HasValue())
+        {
+            return Error("Cannot read effective AIDE configuration", effective.Error().code);
+        }
+        std::istringstream lines(effective.Value());
+        std::string line;
+        while (std::getline(lines, line))
+        {
+            line = StripComment(line);
+            const auto equals = line.find('=');
+            if (equals != std::string::npos && TrimWhiteSpaces(line.substr(0, equals)) == "report_url" &&
+                TrimWhiteSpaces(line.substr(equals + 1)).compare(0, params.scheme.size(), params.scheme) == 0)
+            {
+                return indicators.Compliant("AIDE reports to " + params.scheme);
+            }
+        }
+        return indicators.NonCompliant("AIDE has no report URL using " + params.scheme);
+    }
+    return indicators.NonCompliant("AIDE configuration not found");
+}
 
 Result<Status> AuditAideAttributes(const AideAttributesParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {

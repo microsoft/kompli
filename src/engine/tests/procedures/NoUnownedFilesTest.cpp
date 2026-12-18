@@ -35,6 +35,30 @@ protected:
     }
 };
 
+TEST_F(EnsureNoUnownedTest, LocalOwnershipUsesNameServiceAndRequiresBothIdentities)
+{
+    const auto orphan = rootDir + "/orphan";
+    const auto other = rootDir + "/no-group";
+    std::ofstream(orphan) << "record";
+    std::ofstream(other) << "record";
+    std::ofstream(rootDir + "/known") << "record";
+    ASSERT_EQ(0, chown(orphan.c_str(), 60001, 0));
+    ASSERT_EQ(0, chown(other.c_str(), 0, 60002));
+    mContext.SetSpecialFilePath("/etc/passwd", mContext.MakeTempfile(""));
+    mContext.SetSpecialFilePath("/etc/group", mContext.MakeTempfile(""));
+    using Kompli::Result;
+    EXPECT_CALL(mContext, ExecuteCommand("findmnt -Dkerno FSTYPE,TARGET"))
+        .WillOnce(testing::Return(Result<std::string>("ext4 /\nnfs " + orphan + "\nnfs " + other + "\n")))
+        .WillOnce(testing::Return(Result<std::string>("ext4 /\nnfs " + other + "\n")))
+        .WillOnce(testing::Return(Result<std::string>("ext4 /\nnfs " + orphan + "\n")));
+    for (auto expected : {Status::Compliant, Status::NonCompliant, Status::NonCompliant})
+    {
+        const auto result = Kompli::AuditLocalUnownedFiles(indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+}
+
 TEST_F(EnsureNoUnownedTest, CompliantWhenAllOwned)
 {
     std::string filePath = rootDir + "/ownedfile";

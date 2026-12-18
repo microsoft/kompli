@@ -298,7 +298,8 @@ int ExecuteCommand(void* context, const char* command, bool replaceEol, bool for
         OsConfigLogDebug(log, "Context: '%p'", context);
         OsConfigLogDebug(log, "Command: '%s'", command);
         OsConfigLogDebug(log, "Status: %d (errno: %d)", status, errno);
-        OsConfigLogDebug(log, "Text result: '%s'", (NULL != textResult && NULL != *textResult) ? (*textResult) : "");
+        // Probe output can contain service arguments, repository settings or process details.
+        OsConfigLogDebug(log, "Captured output: %u bytes", outputBufferPos);
 
         return status;
     }

@@ -6,6 +6,21 @@
         {
           "type": "object",
           "required": [
+            "FirewalldTimestampProtection"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "FirewalldTimestampProtection": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "FirewalldZoneTargets"
           ],
           "additionalProperties": false,

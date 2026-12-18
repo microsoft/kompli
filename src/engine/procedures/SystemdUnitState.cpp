@@ -5,8 +5,10 @@
 #include <StringTools.h>
 #include <SystemdUnitState.h>
 #include <algorithm>
+#include <cerrno>
 #include <iostream>
 #include <regex>
+#include <sstream>
 #include <string>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -15,6 +17,42 @@ using Kompli::Optional;
 
 namespace Kompli
 {
+namespace
+{
+Result<Status> AuditStartExecutable(const SystemdUnitStateParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    static const std::regex service(R"([A-Za-z0-9_][A-Za-z0-9_:.\-@]*\.service)");
+    if (!std::regex_match(params.unitName, service) || params.activeState.HasValue() || params.subState.HasValue() || params.loadState.HasValue() ||
+        params.unitFileState.HasValue() || params.unit.HasValue())
+    {
+        return Error("ExecStart requires a service name and no other state predicates", EINVAL);
+    }
+    const auto result = context.ExecuteCommand("systemctl show -p ExecStart --value " + params.unitName);
+    if (!result.HasValue())
+    {
+        if (result.Error().code == ENOENT || result.Error().code == 127 || result.Error().code == 1)
+        {
+            return indicators.NonCompliant("Cannot query ExecStart for " + params.unitName);
+        }
+        return Error("Failed to read ExecStart for " + params.unitName, result.Error().code);
+    }
+    // systemctl formats each command as "{ path=... ; argv[]=... ; ... }".
+    // Arguments are neither executable names nor safe diagnostic text.
+    std::istringstream lines(result.Value());
+    std::string line;
+    while (std::getline(lines, line))
+    {
+        std::istringstream fields(line);
+        std::string opening;
+        std::string field;
+        if (fields >> opening >> field && opening == "{" && field.compare(0, 5, "path=") == 0 && std::regex_match(field.substr(5), params.execStart->GetRegex()))
+        {
+            return indicators.Compliant("ExecStart executable matched for " + params.unitName);
+        }
+    }
+    return indicators.NonCompliant("No matching ExecStart executable for " + params.unitName);
+}
+} // namespace
 
 // Documentation for dbus {ActiveState, SubState, LoadState, UnitFileState} possible values and meaning
 // https://www.freedesktop.org/wiki/Software/systemd/dbus/
@@ -23,6 +61,10 @@ namespace Kompli
 // Unit=  # The unit to activate when this timer elapses.
 Result<Status> AuditSystemdUnitState(const SystemdUnitStateParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {
+    if (params.execStart.HasValue())
+    {
+        return AuditStartExecutable(params, indicators, context);
+    }
     struct systemdQueryParams
     {
         std::string argName;

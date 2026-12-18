@@ -144,6 +144,36 @@ protected:
 };
 
 // Test audit with missing directory
+TEST_F(EnsureLogfileAccessTest, VersionedPackageLogsAndRotationsUseDistinctMasks)
+{
+    CreateSubdir("zypp");
+    CreateLogFile("zypp/updates", "root", "adm", 0644);
+    CreateLogFile("dnf7.history.2", "root", "adm", 0644);
+    CreateLogFile("wtmp-previous", "root", "utmp", 0664);
+    CreateLogFile("archive.journal~", "root", "systemd-journal", 0640);
+    CreateLogFile("ordinary", "logdaemon", "logdaemon", 0640);
+    CreateSymlink("cycle", testDir);
+    LogFilePermissionsParams params;
+    params.path = testDir;
+    params.configurationVersion = "4";
+    auto check = [&](Status expected) {
+        const auto result = AuditLogFilePermissions(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    };
+    check(Status::Compliant);
+    ASSERT_EQ(0, chmod((testDir + "/dnf7.history.2").c_str(), 0664));
+    check(Status::NonCompliant);
+    EXPECT_FALSE(RemediateLogFilePermissions(params, indicators, mContext).HasValue());
+    ASSERT_EQ(0, chmod((testDir + "/dnf7.history.2").c_str(), 0644));
+    const auto outside = mContext.MakeTempfile("sample");
+    ASSERT_EQ(0, chmod(outside.c_str(), 0644));
+    CreateSymlink("secure.2", outside);
+    check(Status::NonCompliant);
+    params.lowAccess = true;
+    EXPECT_FALSE(AuditLogFilePermissions(params, indicators, mContext).HasValue());
+}
+
 TEST_F(EnsureLogfileAccessTest, AuditMissingDirectory)
 {
     LogFilePermissionsParams params;

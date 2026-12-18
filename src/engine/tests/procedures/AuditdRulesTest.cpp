@@ -62,6 +62,213 @@ TEST_F(AuditdRulesCheckTest, InvalidSearchRegexReturnsErrorBeforeInspectingRules
     EXPECT_NE(std::string::npos, result.Error().message.find("Invalid searchItem regex"));
 }
 
+TEST_F(AuditdRulesCheckTest, CombinedSourcesRequireCompleteOptionsForEachSystemCall)
+{
+    const auto dir = MakeTempDir();
+    ASSERT_FALSE(dir.empty());
+    mContext.SetSpecialFilePath("/etc/audit/rules.d", dir);
+    WriteFile(dir + "/example.rules", "-a always,exit -F arch=b64 -S read -S write -F success=1\n");
+    AuditdRulesParams params;
+    params.configurationVersion = "5";
+    params.searchItem = "-S read,write,close";
+    params.excludeOption = "-F arch=b32";
+    params.requiredOptions.items = {"-F arch=b64", "-F success=1"};
+    EXPECT_CALL(mContext, ExecuteCommand("uname -m")).WillRepeatedly(Return(Result<std::string>("aarch64\n")));
+    EXPECT_CALL(mContext, ExecuteCommand("ausyscall b64 chmod")).WillRepeatedly(Return(Result<std::string>(Error("not installed", 127))));
+    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l"))
+        .WillOnce(Return(Result<std::string>("-a always,exit -S close_range -F success=1 -F arch=b64\n-S close -F arch=b64\n-S close -F success=1\n")))
+        .WillOnce(Return(Result<std::string>("-a always,exit -F success=1 -S sync,close -F arch=b64\n")));
+    auto result = AuditAuditdRules(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::NonCompliant, result.Value());
+    result = AuditAuditdRules(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::Compliant, result.Value());
+}
+
+TEST_F(AuditdRulesCheckTest, CombinedSourcesConstrainWatchPathAndPermissions)
+{
+    const auto dir = MakeTempDir();
+    ASSERT_FALSE(dir.empty());
+    mContext.SetSpecialFilePath("/etc/audit/rules.d", dir);
+    mContext.SetSpecialFilePath("/srv/reports", dir);
+    AuditdRulesParams params;
+    params.configurationVersion = "5";
+    params.searchItem = "-w /srv/reports";
+    params.requiredOptions.items = {"-p rw"};
+    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).Times(2).WillRepeatedly(Return(Result<std::string>("No rules\n")));
+    WriteFile(dir + "/sample.rules", "-w /srv/reports.old -p rw\n-w /srv/reports -p r\n-w /srv/reports -p w\n");
+    auto result = AuditAuditdRules(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::NonCompliant, result.Value());
+    WriteFile(dir + "/sample.rules", "-a always,exit -F dir=/srv/reports/ -F perm=wrx\n");
+    result = AuditAuditdRules(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::Compliant, result.Value());
+    mContext.SetSpecialFilePath("/srv/reports", dir + "/absent");
+    result = AuditAuditdRules(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::Compliant, result.Value());
+}
+
+TEST_F(AuditdRulesCheckTest, CombinedSourcesUseVendorUidMinimumAndRespectExclusions)
+{
+    const auto dir = MakeTempDir();
+    ASSERT_FALSE(dir.empty());
+    mContext.SetSpecialFilePath("/etc/audit/rules.d", dir);
+    EXPECT_CALL(mContext, GetFileContents("/etc/login.defs")).WillRepeatedly(Return(Result<std::string>(Error(ENOENT))));
+    EXPECT_CALL(mContext, GetFileContents("/usr/etc/login.defs")).WillRepeatedly(Return(Result<std::string>("UID_MIN 2110\n")));
+    EXPECT_CALL(mContext, ExecuteCommand("uname -m")).WillRepeatedly(Return(Result<std::string>("arm64\n")));
+    EXPECT_CALL(mContext, ExecuteCommand("ausyscall b64 chmod")).WillRepeatedly(Return(Result<std::string>(Error(127))));
+    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l"))
+        .WillOnce(Return(Result<std::string>("-a always,exit -F arch=b64 -F success=0 -S link -F auid>=2110\n")))
+        .WillOnce(Return(Result<std::string>("-a always,exit -S link -F auid>=2110 -F arch=b64\n")));
+    AuditdRulesParams params;
+    params.configurationVersion = "5";
+    params.searchItem = "-S link";
+    params.excludeOption = "-F success=0";
+    params.requiredOptions.items = {"-F arch=b64", "-F auid>=42"};
+    auto result = AuditAuditdRules(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::NonCompliant, result.Value());
+    result = AuditAuditdRules(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::Compliant, result.Value());
+}
+
+TEST_F(AuditdRulesCheckTest, CombinedSourcesRespectDisabledCompatAbiAndUndefinedCalls)
+{
+    AuditdRulesParams params;
+    params.configurationVersion = "5";
+    params.searchItem = "-S example_call";
+    params.requiredOptions.items = {"-F arch=b32"};
+    EXPECT_CALL(mContext, ExecuteCommand("uname -m")).WillRepeatedly(Return(Result<std::string>("x86_64\n")));
+    EXPECT_CALL(mContext, GetFileContents("/proc/cmdline"))
+        .WillOnce(Return(Result<std::string>("quiet ia32_emulation=off\n")))
+        .WillOnce(Return(Result<std::string>("ia32_emulation=on\n")));
+    EXPECT_CALL(mContext, ExecuteCommand("ausyscall b64 chmod")).WillOnce(Return(Result<std::string>("90\n")));
+    EXPECT_CALL(mContext, ExecuteCommand("ausyscall b32 example_call")).WillOnce(Return(Result<std::string>(Error("unknown", 1))));
+    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).Times(0);
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto result = AuditAuditdRules(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(Status::Compliant, result.Value());
+    }
+}
+
+TEST_F(AuditdRulesCheckTest, CombinedSourcesDoNotBorrowOptionsFromAnotherAbiOrExit)
+{
+    const auto dir = MakeTempDir();
+    ASSERT_FALSE(dir.empty());
+    mContext.SetSpecialFilePath("/etc/audit/rules.d", dir);
+    EXPECT_CALL(mContext, ExecuteCommand("uname -m")).WillRepeatedly(Return(Result<std::string>("x86_64")));
+    EXPECT_CALL(mContext, GetFileContents("/proc/cmdline")).WillRepeatedly(Return(Result<std::string>("ia32_emulation=on")));
+    EXPECT_CALL(mContext, ExecuteCommand("ausyscall b64 chmod")).WillRepeatedly(Return(Result<std::string>(Error(127))));
+    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillRepeatedly(Return(Result<std::string>("No rules")));
+    EXPECT_CALL(mContext, GetFileContents("/etc/login.defs")).WillRepeatedly(Return(Result<std::string>("UID_MIN 1630\nUID_MIN 2050\n")));
+    AuditdRulesParams params;
+    params.configurationVersion = "5";
+    params.searchItem = "-S link,unlink";
+    for (const std::string abi : {"b32", "b64"})
+    {
+        for (const std::string code : {"-EACCES", "-EPERM"})
+        {
+            const std::string otherAbi = abi == "b32" ? "b64" : "b32";
+            const std::string otherCode = code == "-EACCES" ? "-EPERM" : "-EACCES";
+            params.excludeOption = "-F (arch=" + otherAbi + "|exit=" + otherCode + ")";
+            params.requiredOptions.items = {"-a (exit,always|always,exit)", "-F arch=" + abi, "-F exit=" + code, "-C (uid!=euid|euid!=uid)",
+                "-F auid>=50", "-F auid!=(unset|4294967295|-1)"};
+            const auto candidate = [&](const std::string& arch, const std::string& exit, const std::string& calls) {
+                return "-A exit,always -F arch=" + arch + " -S " + calls + " -F exit=" + exit + " -C uid!=euid -F auid>=1630 -F auid!=-1\n";
+            };
+            const std::string partial = candidate(abi, code, "link") + candidate(otherAbi, code, "unlink") + candidate(abi, otherCode, "unlink");
+            WriteFile(dir + "/paths.rules", partial);
+            auto result = AuditAuditdRules(params, indicators, mContext);
+            ASSERT_TRUE(result.HasValue());
+            EXPECT_EQ(Status::NonCompliant, result.Value());
+            WriteFile(dir + "/paths.rules", partial + candidate(abi, code, "unlink"));
+            result = AuditAuditdRules(params, indicators, mContext);
+            ASSERT_TRUE(result.HasValue());
+            EXPECT_EQ(Status::Compliant, result.Value());
+        }
+    }
+}
+
+TEST_F(AuditdRulesCheckTest, UncertainCompatConfigDoesNotRemoveCoverageRequirement)
+{
+    mContext.SetSpecialFilePath("/etc/audit/rules.d", MakeTempDir());
+    EXPECT_CALL(mContext, ExecuteCommand("uname -m")).WillRepeatedly(Return(Result<std::string>("x86_64")));
+    EXPECT_CALL(mContext, GetFileContents("/proc/cmdline")).WillRepeatedly(Return(Result<std::string>("quiet")));
+    mContext.SetRunningKernelRelease(Result<std::string>("example"));
+    EXPECT_CALL(mContext, GetFileContents("/boot/config-example"))
+        .WillOnce(Return(Result<std::string>("CONFIG_IA32_EMULATION=y\nCONFIG_IA32_EMULATION_DEFAULT_DISABLED=y\n")))
+        .WillOnce(Return(Result<std::string>(Error(ENOENT))));
+    EXPECT_CALL(mContext, ExecuteCommand("zcat /proc/config.gz")).WillOnce(Return(Result<std::string>(Error(127))));
+    EXPECT_CALL(mContext, ExecuteCommand("ausyscall b64 chmod")).WillOnce(Return(Result<std::string>(Error(1))));
+    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>("No rules")));
+    AuditdRulesParams params;
+    params.configurationVersion = "5";
+    params.searchItem = "-S open";
+    params.requiredOptions.items = {"-F arch=b32"};
+    for (auto expected : {Status::Compliant, Status::NonCompliant})
+    {
+        auto result = AuditAuditdRules(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+}
+
+TEST_F(AuditdRulesCheckTest, ConfiguredLogWatchUsesMainThenDropInAndReportsReadErrors)
+{
+    const auto dir = MakeTempDir();
+    const auto config = MakeTempDir();
+    ASSERT_FALSE(dir.empty());
+    ASSERT_FALSE(config.empty());
+    mContext.SetSpecialFilePath("/etc/audit/rules.d", dir);
+    mContext.SetSpecialFilePath("/etc/sudoers.d", config);
+    mContext.SetSpecialFilePath("/srv/example", dir);
+    WriteFile(config + "/test", "");
+    WriteFile(dir + "/test.rules", "-w /srv/example -p rw");
+    AuditdRulesParams params;
+    params.configurationVersion = "5";
+    params.searchItem = "SUDOLOGFILE";
+    params.requiredOptions.items = {"-p rw"};
+    EXPECT_CALL(mContext, GetFileContents("/etc/sudoers"))
+        .WillOnce(Return(Result<std::string>("Defaults logfile=\"/srv/example\"\n")))
+        .WillRepeatedly(Return(Result<std::string>("# Defaults logfile=/ignored\n")));
+    EXPECT_CALL(mContext, GetFileContents(config + "/test"))
+        .WillOnce(Return(Result<std::string>("Defaults env_reset,logfile = /srv/example\n")))
+        .WillOnce(Return(Result<std::string>("Defaults env_reset\n")))
+        .WillOnce(Return(Result<std::string>(Error(EACCES))));
+    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).Times(2).WillRepeatedly(Return(Result<std::string>(Error(127))));
+    for (int i = 0; i < 3; ++i)
+    {
+        auto result = AuditAuditdRules(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(Status::Compliant, result.Value());
+    }
+    const auto error = AuditAuditdRules(params, indicators, mContext);
+    ASSERT_FALSE(error.HasValue());
+    EXPECT_EQ(EACCES, error.Error().code);
+}
+
+TEST_F(AuditdRulesCheckTest, UnsupportedVersionAndInvalidSystemCallsDoNotStartAProbe)
+{
+    AuditdRulesParams params;
+    params.searchItem = "-S read";
+    params.requiredOptions.items = {"-F arch=b64"};
+    EXPECT_CALL(mContext, ExecuteCommand(::testing::_)).Times(0);
+    params.configurationVersion = "6";
+    ASSERT_FALSE(AuditAuditdRules(params, indicators, mContext).HasValue());
+    params.configurationVersion = "5";
+    for (const auto* search : {"-S read,", "-S read extra", "-S  ", "-S read,,write"})
+    {
+        params.searchItem = search;
+        ASSERT_FALSE(AuditAuditdRules(params, indicators, mContext).HasValue());
+    }
+}
+
 TEST_F(AuditdRulesCheckTest, ForwardReferenceReturnsErrorInsteadOfNoncompliance)
 {
     AuditdRulesParams params;

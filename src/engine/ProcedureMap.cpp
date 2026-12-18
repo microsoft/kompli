@@ -11,32 +11,47 @@ namespace Kompli
 // AideAttributes.h:18
 const char* Bindings<AideAttributesParams>::names[] = {"configPath", "filename", "attributes"};
 
+// AideAttributes.h:28
+const char* Bindings<AideReportDestinationParams>::names[] = {"scheme"};
+
 // AksCommand.h:37
 const char* Bindings<AksCommandParams>::names[] = {"operation", "clusterName", "resourceGroup", "nodeName", "namespaceName", "serviceAccountName", "podName", "pattern", "matchMeansCompliant"};
 
 // ApparmorProfileState.h:15
 const char* Bindings<ApparmorProfileStateParams>::names[] = {"enforce"};
 
-// AuditdRules.h:22
-const char* Bindings<AuditdRulesParams>::names[] = {"searchItem", "excludeOption", "requiredOptions"};
+// AuditdConfigState.h:26
+const char* Bindings<AuditdConfigStateParams>::names[] = {"mode"};
+
+// AuditdRules.h:27
+const char* Bindings<AuditdRulesParams>::names[] = {"searchItem", "excludeOption", "requiredOptions", "configurationVersion"};
 
 // AuditdWatch.h:19
 const char* Bindings<AuditdWatchParams>::names[] = {"path", "permissions"};
 
-// CommandOutputMatch.h:43
-const char* Bindings<CommandOutputMatchParams>::names[] = {"command", "awk", "pattern", "type"};
+// CommandOutputMatch.h:46
+const char* Bindings<CommandOutputMatchParams>::names[] = {"command", "awk", "pattern", "type", "noneMatches"};
+
+// CommandOutputMatch.h:55
+const char* Bindings<ProcessDomainReportParams>::names[] = {"domain"};
 
 // DconfValue.h:31
 const char* Bindings<DconfValueParams>::names[] = {"key", "value", "operation"};
 
-// FileExists.h:15
-const char* Bindings<FileExistsParams>::names[] = {"filename"};
+// DefaultUmask.h:19
+const char* Bindings<UmaskFloorParams>::names[] = {"floor"};
+
+// DnfSignatureCheck.h:15
+const char* Bindings<DnfSignatureCheckParams>::names[] = {"setting"};
+
+// FileExists.h:27
+const char* Bindings<FileExistsParams>::names[] = {"filename", "fileType"};
 
 // FilePermissions.h:39
 const char* Bindings<FilePermissionsParams>::names[] = {"path", "owner", "group", "groupId", "permissions", "mask", "behavior"};
 
-// FilePermissions.h:88
-const char* Bindings<FilePermissionsCollectionParams>::names[] = {"directory", "recurse", "directoriesOnly", "allFileTypes", "excludeSymlinks", "excludeDirectories", "maximumUid", "maximumGid", "filePattern", "filePatternIsRegex", "owner", "group", "groupId", "permissions", "mask", "behavior"};
+// FilePermissions.h:92
+const char* Bindings<FilePermissionsCollectionParams>::names[] = {"directory", "recurse", "directoriesOnly", "allFileTypes", "excludeSymlinks", "excludeDirectories", "maximumUid", "maximumGid", "filePattern", "filePatternIsRegex", "owner", "group", "groupId", "permissions", "mask", "behavior", "configurationVersion"};
 
 // FileRegexMatch.h:82
 const char* Bindings<FileRegexMatchParams>::names[] = {"path", "filenamePattern", "filenameSearch", "matchOperation", "matchPattern", "stateOperation", "statePattern", "minimumValue", "maximumValue", "allMatches", "wholeFile", "noneMatches", "ignoreCase", "behavior"};
@@ -53,14 +68,17 @@ const char* Bindings<GsettingsValueParams>::names[] = {"schema", "key", "keyType
 // KernelModule.h:15
 const char* Bindings<KernelModuleUnavailableParams>::names[] = {"moduleName"};
 
-// LogFilePermissions.h:19
-const char* Bindings<LogFilePermissionsParams>::names[] = {"path", "lowAccess"};
+// KernelModule.h:31
+const char* Bindings<InstalledKernelModuleUnavailableParams>::names[] = {"lookupName", "moduleType", "moduleName"};
+
+// LogFilePermissions.h:23
+const char* Bindings<LogFilePermissionsParams>::names[] = {"path", "lowAccess", "configurationVersion"};
 
 // LoginDefsOption.h:24
 const char* Bindings<LoginDefsOptionParams>::names[] = {"option", "value", "comparison"};
 
-// MountPointExists.h:15
-const char* Bindings<MountPointExistsParams>::names[] = {"mountPoint"};
+// MountPointExists.h:18
+const char* Bindings<MountPointExistsParams>::names[] = {"mountPoint", "requirePersistent"};
 
 // MtaLocalOnly.h:32
 const char* Bindings<MtaLocalOnlyParams>::names[] = {"configurationVersion"};
@@ -80,14 +98,23 @@ const char* Bindings<NoShellAccountsLockedParams>::names[] = {"excludeUsers", "s
 // PackageInstalled.h:34
 const char* Bindings<PackageInstalledParams>::names[] = {"packageName", "minPackageVersion", "packageManager"};
 
+// PackageInstalled.h:43
+const char* Bindings<InstalledPackageRequiredByParams>::names[] = {"packageName"};
+
 // PasswordPolicyOption.h:30
 const char* Bindings<PasswordPolicyOptionParams>::names[] = {"policy", "option", "value", "integratePam", "syncHistoryConfig"};
+
+// RsyslogConfig.h:27
+const char* Bindings<RsyslogConfigParams>::names[] = {"mode", "mask"};
 
 // SCE.h:18
 const char* Bindings<SCEParams>::names[] = {"scriptName", "environment"};
 
 // ShadowField.h:87
 const char* Bindings<ShadowFieldParams>::names[] = {"username", "usernameOperation", "field", "value", "operation"};
+
+// ShellTimeout.h:18
+const char* Bindings<ShellTimeoutPolicyParams>::names[] = {"maximumSeconds"};
 
 // SshKeyPermissions.h:24
 const char* Bindings<SshKeyPermissionsParams>::names[] = {"type"};
@@ -101,8 +128,8 @@ const char* Bindings<SysctlValueParams>::names[] = {"sysctlName", "value", "runt
 // SystemdConfig.h:55
 const char* Bindings<SystemdConfigValueParams>::names[] = {"parameter", "valueRegex", "op", "value", "file", "block", "dir", "passOnNotFound"};
 
-// SystemdUnitState.h:31
-const char* Bindings<SystemdUnitStateParams>::names[] = {"unitName", "activeState", "subState", "loadState", "unitFileState", "unit"};
+// SystemdUnitState.h:34
+const char* Bindings<SystemdUnitStateParams>::names[] = {"unitName", "activeState", "subState", "loadState", "unitFileState", "unit", "execStart"};
 
 // TestingProcedures.h:15
 const char* Bindings<TestingProcedureParams>::names[] = {"message"};
@@ -124,28 +151,39 @@ const char* Bindings<UniqueUserIdParams>::names[] = {"username", "uid", "gid"};
 
 const ProcedureMap Evaluator::mProcedureMap = {
     {"AideAttributes", {MakeHandler(AuditAideAttributes), MakeHandler(RemediateAideAttributes)}},
+    {"AideReportDestination", {MakeHandler(AuditAideReportDestination), nullptr}},
+    {"AideSchedule", {MakeHandler(AuditAideSchedule), nullptr}},
     {"AksCommand", {MakeHandler(AuditAksCommand), nullptr}},
     {"ApparmorProfileState", {MakeHandler(AuditApparmorProfileState), nullptr}},
     {"AuditFailure", {MakeHandler(AuditAuditFailure), nullptr}},
     {"AuditGetParamValues", {MakeHandler(AuditAuditGetParamValues), nullptr}},
     {"AuditNotApplicable", {MakeHandler(AuditAuditNotApplicable), nullptr}},
     {"AuditSuccess", {MakeHandler(AuditAuditSuccess), nullptr}},
+    {"AuditdConfigState", {MakeHandler(AuditAuditdConfigState), nullptr}},
     {"AuditdRules", {MakeHandler(AuditAuditdRules), nullptr}},
     {"AuditdWatch", {MakeHandler(AuditAuditdWatch), MakeHandler(RemediateAuditdWatch)}},
+    {"AuthselectProfile", {MakeHandler(AuditAuthselectProfile), nullptr}},
     {"CommandOutputMatch", {MakeHandler(AuditCommandOutputMatch), nullptr}},
     {"DconfValue", {MakeHandler(AuditDconfValue), MakeHandler(RemediateDconfValue)}},
     {"DefaultUmask", {MakeHandler(AuditDefaultUmask), MakeHandler(RemediateDefaultUmask)}},
+    {"DnfSignatureCheck", {MakeHandler(AuditDnfSignatureCheck), nullptr}},
     {"FileExists", {MakeHandler(AuditFileExists), nullptr}},
     {"FilePermissions", {MakeHandler(AuditFilePermissions), MakeHandler(RemediateFilePermissions)}},
     {"FilePermissionsCollection", {MakeHandler(AuditFilePermissionsCollection), MakeHandler(RemediateFilePermissionsCollection)}},
     {"FileRegexMatch", {MakeHandler(AuditFileRegexMatch), nullptr}},
     {"FileSymlinkTarget", {MakeHandler(AuditFileSymlinkTarget), nullptr}},
     {"FilesystemMountOption", {MakeHandler(AuditFilesystemMountOption), MakeHandler(RemediateFilesystemMountOption)}},
+    {"FirewalldTimestampProtection", {MakeHandler(AuditFirewalldTimestampProtection), nullptr}},
     {"FirewalldZoneTargets", {MakeHandler(AuditFirewalldZoneTargets), nullptr}},
     {"GsettingsValue", {MakeHandler(AuditGsettingsValue), MakeHandler(RemediateGsettingsValue)}},
+    {"InstalledKernelModuleUnavailable", {MakeHandler(AuditInstalledKernelModuleUnavailable), nullptr}},
+    {"InstalledPackageRequiredBy", {MakeHandler(AuditInstalledPackageRequiredBy), nullptr}},
     {"Ip6tablesOpenPorts", {MakeHandler(AuditIp6tablesOpenPorts), nullptr}},
     {"IptablesOpenPorts", {MakeHandler(AuditIptablesOpenPorts), nullptr}},
     {"KernelModuleUnavailable", {MakeHandler(AuditKernelModuleUnavailable), MakeHandler(RemediateKernelModuleUnavailable)}},
+    {"LocalUnownedFiles", {MakeHandler(AuditLocalUnownedFiles), nullptr}},
+    {"LocalUserDotFiles", {MakeHandler(AuditLocalUserDotFiles), nullptr}},
+    {"LocalWorldWritableFiles", {MakeHandler(AuditLocalWorldWritableFiles), nullptr}},
     {"LogFilePermissions", {MakeHandler(AuditLogFilePermissions), MakeHandler(RemediateLogFilePermissions)}},
     {"LoginDefsOption", {MakeHandler(AuditLoginDefsOption), MakeHandler(RemediateLoginDefsOption)}},
     {"MountPointExists", {MakeHandler(AuditMountPointExists), nullptr}},
@@ -161,15 +199,22 @@ const ProcedureMap Evaluator::mProcedureMap = {
     {"PasswdGroupsExist", {MakeHandler(AuditPasswdGroupsExist), MakeHandler(RemediatePasswdGroupsExist)}},
     {"PasswordChangeDate", {MakeHandler(AuditPasswordChangeDate), nullptr}},
     {"PasswordPolicyOption", {MakeHandler(AuditPasswordPolicyOption), MakeHandler(RemediatePasswordPolicyOption)}},
+    {"ProcessDomainReport", {MakeHandler(AuditProcessDomainReport), nullptr}},
     {"RemediationFailure", {nullptr, MakeHandler(RemediateRemediationFailure)}},
     {"RemediationNotApplicable", {nullptr, MakeHandler(RemediateRemediationNotApplicable)}},
     {"RemediationParametrized", {nullptr, MakeHandler(RemediateRemediationParametrized)}},
     {"RemediationSuccess", {nullptr, MakeHandler(RemediateRemediationSuccess)}},
+    {"RootLoginPath", {MakeHandler(AuditRootLoginPath), nullptr}},
+    {"RootLoginUmask", {MakeHandler(AuditRootLoginUmask), nullptr}},
     {"RootPathSecurity", {MakeHandler(AuditRootPathSecurity), nullptr}},
+    {"RsyslogConfig", {MakeHandler(AuditRsyslogConfig), nullptr}},
     {"SCE", {MakeHandler(AuditSCE), MakeHandler(RemediateSCE)}},
     {"SetBenchmarkSettings", {MakeHandler(AuditSetBenchmarkSettings), nullptr}},
     {"ShadowField", {MakeHandler(AuditShadowField), nullptr}},
+    {"ShellInitUmask", {MakeHandler(AuditShellInitUmask), nullptr}},
     {"ShellTimeout", {MakeHandler(AuditShellTimeout), MakeHandler(RemediateShellTimeout)}},
+    {"ShellTimeoutPolicy", {MakeHandler(AuditShellTimeoutPolicy), nullptr}},
+    {"SshHostPrivateKeyPermissions", {MakeHandler(AuditSshHostPrivateKeyPermissions), nullptr}},
     {"SshKeyPermissions", {MakeHandler(AuditSshKeyPermissions), MakeHandler(RemediateSshKeyPermissions)}},
     {"SshdOption", {MakeHandler(AuditSshdOption), MakeHandler(RemediateSshdOption)}},
     {"SysctlValue", {MakeHandler(AuditSysctlValue), MakeHandler(RemediateSysctlValue)}},
@@ -192,6 +237,18 @@ namespace std
 string to_string(const Kompli::AksCommandOperation value) noexcept(false)
 {
     const auto& map = Kompli::MapEnum<Kompli::AksCommandOperation>();
+    static const auto revmap = Kompli::RevertMap(map);
+    const auto it = revmap.find(value);
+    if (revmap.end() == it)
+    {
+        throw std::out_of_range("Invalid enum value");
+    }
+    return it->second;
+}
+
+string to_string(const Kompli::AuditdConfigMode value) noexcept(false)
+{
+    const auto& map = Kompli::MapEnum<Kompli::AuditdConfigMode>();
     static const auto revmap = Kompli::RevertMap(map);
     const auto it = revmap.find(value);
     if (revmap.end() == it)
@@ -228,6 +285,18 @@ string to_string(const Kompli::RegexType value) noexcept(false)
 string to_string(const Kompli::DconfOperation value) noexcept(false)
 {
     const auto& map = Kompli::MapEnum<Kompli::DconfOperation>();
+    static const auto revmap = Kompli::RevertMap(map);
+    const auto it = revmap.find(value);
+    if (revmap.end() == it)
+    {
+        throw std::out_of_range("Invalid enum value");
+    }
+    return it->second;
+}
+
+string to_string(const Kompli::FileExistsType value) noexcept(false)
+{
+    const auto& map = Kompli::MapEnum<Kompli::FileExistsType>();
     static const auto revmap = Kompli::RevertMap(map);
     const auto it = revmap.find(value);
     if (revmap.end() == it)
@@ -312,6 +381,18 @@ string to_string(const Kompli::InterfaceFlag value) noexcept(false)
 string to_string(const Kompli::PackageManagerType value) noexcept(false)
 {
     const auto& map = Kompli::MapEnum<Kompli::PackageManagerType>();
+    static const auto revmap = Kompli::RevertMap(map);
+    const auto it = revmap.find(value);
+    if (revmap.end() == it)
+    {
+        throw std::out_of_range("Invalid enum value");
+    }
+    return it->second;
+}
+
+string to_string(const Kompli::RsyslogMode value) noexcept(false)
+{
+    const auto& map = Kompli::MapEnum<Kompli::RsyslogMode>();
     static const auto revmap = Kompli::RevertMap(map);
     const auto it = revmap.find(value);
     if (revmap.end() == it)

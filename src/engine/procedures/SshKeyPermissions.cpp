@@ -5,7 +5,11 @@
 #include <Evaluator.h>
 #include <FilePermissions.h>
 #include <FileTreeWalk.h>
+#include <GroupsIterator.h>
 #include <SshKeyPermissions.h>
+#include <StringTools.h>
+#include <cerrno>
+#include <regex>
 #include <sstream>
 
 namespace Kompli
@@ -121,6 +125,102 @@ Result<Status> SshKeyPermsHelper(bool isPublic, bool isRemediation, IndicatorsTr
     return walkResult.Value();
 }
 } // anonymous namespace
+
+Result<Status> AuditSshHostPrivateKeyPermissions(IndicatorsTree& indicators, ContextInterface& context)
+{
+    // A fixed connection context also handles configurations with Match blocks.
+    const auto config = context.ExecuteCommand("sshd -T -C user=root,host=localhost,addr=127.0.0.1");
+    if (!config.HasValue())
+    {
+        return indicators.NonCompliant("Cannot query effective SSH host keys; check the daemon, configuration and runtime directory");
+    }
+    const auto release = context.GetFileContents("/etc/os-release");
+    if (!release.HasValue() && release.Error().code != ENOENT)
+    {
+        return release.Error();
+    }
+    Optional<gid_t> shared;
+    if (release.HasValue())
+    {
+        std::istringstream properties(release.Value());
+        std::string property;
+        static const std::regex family(R"(^ID_LIKE=[^#]*\bfedora\b)");
+        while (std::getline(properties, property))
+        {
+            if (!std::regex_search(property, family))
+            {
+                continue;
+            }
+            auto groups = GroupsRange::Make(context.GetSpecialFilePath("/etc/group"), context.GetLogHandle());
+            if (!groups.HasValue())
+            {
+                return groups.Error();
+            }
+            for (const auto& group : groups.Value())
+            {
+                if (std::string(group.gr_name) == "ssh_keys")
+                {
+                    shared = group.gr_gid;
+                    break;
+                }
+            }
+            break;
+        }
+    }
+    std::istringstream options(config.Value());
+    std::string line;
+    size_t checked = 0;
+    while (std::getline(options, line))
+    {
+        std::istringstream fields(line);
+        std::string key;
+        fields >> key;
+        if (ToLower(key) != "hostkey")
+        {
+            continue;
+        }
+        std::string path;
+        std::getline(fields, path);
+        path = TrimWhiteSpaces(path);
+        if (path == "none")
+        {
+            continue;
+        }
+        if (path.empty() || path.front() != '/' || path.find_first_of("\r\n") != std::string::npos)
+        {
+            return Error("Invalid SSH host key path", EBADMSG);
+        }
+        struct stat metadata;
+        if (stat(path.c_str(), &metadata) != 0)
+        {
+            if (errno == ENOENT)
+            {
+                continue;
+            }
+            return Error("Cannot inspect SSH host key permissions", errno);
+        }
+        if (!S_ISREG(metadata.st_mode))
+        {
+            continue;
+        }
+        const auto probe = context.ExecuteCommand("ssh-keygen -lf \"" + EscapeForShell(path) + "\" >/dev/null 2>&1");
+        if (!probe.HasValue())
+        {
+            if (probe.Error().code == 1)
+            {
+                continue;
+            }
+            return Error("Cannot determine SSH host key eligibility", probe.Error().code);
+        }
+        ++checked;
+        const bool groupAllowed = metadata.st_gid != 0 && shared.HasValue() && shared.Value() == metadata.st_gid;
+        if (metadata.st_uid != 0 || (metadata.st_gid != 0 && !groupAllowed) || (metadata.st_mode & (groupAllowed ? 0137 : 0177)) != 0)
+        {
+            return indicators.NonCompliant("Incorrect owner, group or mode on SSH host key " + path);
+        }
+    }
+    return indicators.Compliant(checked == 0 ? "No eligible SSH host keys" : "Effective SSH host key permissions are restricted");
+}
 
 Result<Status> AuditSshKeyPermissions(const SshKeyPermissionsParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {

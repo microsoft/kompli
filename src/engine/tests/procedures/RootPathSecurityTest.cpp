@@ -52,6 +52,32 @@ protected:
     }
 };
 
+TEST_F(EnsureRootPathTest, RootLoginChecksExistingAndMissingAncestorsWithoutEnvironmentDump)
+{
+    const auto link = path + "/alias";
+    ASSERT_EQ(0, symlink("missing", link.c_str()));
+    ASSERT_EQ(0, chmod(path.c_str(), 0770));
+    const auto command = geteuid() == 0 ? "su - root -c 'printenv PATH'" : "sudo -n su - root -c 'printenv PATH'";
+    EXPECT_CALL(mContext, ExecuteCommand(command))
+        .WillOnce(Return(Result<std::string>("/:/kompli-synthetic-missing/bin\n")))
+        .WillOnce(Return(Result<std::string>(link + "/bin")))
+        .WillOnce(Return(Result<std::string>(path)))
+        .WillOnce(Return(Result<std::string>("/::/usr")))
+        .WillOnce(Return(Result<std::string>("/:.")))
+        .WillOnce(Return(Result<std::string>("/:")))
+        .WillOnce(Return(Result<std::string>("missing-relative-directory")))
+        .WillOnce(Return(Result<std::string>(mContext.MakeTempfile(""))));
+    const auto valid = Kompli::AuditRootLoginPath(indicators, mContext);
+    ASSERT_TRUE(valid.HasValue());
+    EXPECT_EQ(Status::Compliant, valid.Value());
+    for (int i = 0; i < 7; ++i)
+    {
+        const auto result = Kompli::AuditRootLoginPath(indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(Status::NonCompliant, result.Value());
+    }
+}
+
 TEST_F(EnsureRootPathTest, AuditRootPathCompliant)
 {
     for (const auto* directory : {"/bin", "/usr/bin", "/sbin", "/usr/sbin"})
