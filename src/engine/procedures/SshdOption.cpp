@@ -521,7 +521,7 @@ Status ReportMissingSshdDirectory(IndicatorsTree& indicators)
 {
     return indicators.NonCompliant(
         "Effective SSH settings could not be evaluated because /run/sshd is missing. "
-        "Check the SSH service and, when safe, run 'systemctl restart ssh' and rescan.");
+        "Check the SSH service and, when safe, restart the appropriate unit (ssh.service or sshd.service) and rescan.");
 }
 } // namespace
 
