@@ -80,7 +80,7 @@ const char* Bindings<LoginDefsOptionParams>::names[] = {"option", "value", "comp
 // MountPointExists.h:18
 const char* Bindings<MountPointExistsParams>::names[] = {"mountPoint", "requirePersistent"};
 
-// MtaLocalOnly.h:32
+// MtaLocalOnly.h:35
 const char* Bindings<MtaLocalOnlyParams>::names[] = {"configurationVersion"};
 
 // NameserverCount.h:16

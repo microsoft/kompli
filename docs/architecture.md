@@ -479,6 +479,7 @@ run benchmark scripts or enable new remediation handlers.
 | `SshHostPrivateKeyPermissions`, `LogFilePermissions` with `configurationVersion: "4"` | Effective host key paths and permissions, or file-class-specific log access including linked files. |
 | `LocalWorldWritableFiles`, `LocalUnownedFiles`, `LocalUserDotFiles` | Mount-aware file checks and local interactive homes. A stale or incomplete snapshot is not evidence of compliance. |
 | `DnfSignatureCheck`, `InstalledPackageRequiredBy`, `FirewalldTimestampProtection` | Main and enabled repository settings, cache-only reverse dependencies, and permanent policy in each active zone. |
+| `MtaLocalOnly` with `configurationVersion: "4"` | Mail listeners, including sockets without process information, and every effective binding of the first available mail agent (Postfix, Exim, Sendmail). Without a version the audit checks only listening ports. |
 | `RsyslogConfig`, `AideReportDestination`, `AideSchedule` | Ordered configuration files and includes, effective report schemes, and scheduled commands rather than timer names. |
 
 `AuditdConfigState.mode` accepts `continue_on_error`, `lock_at_boot`,

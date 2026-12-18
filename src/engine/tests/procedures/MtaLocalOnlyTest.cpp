@@ -10,6 +10,7 @@
 #include <MtaLocalOnly.h>
 #include <ProcedureMap.h>
 #include <arpa/inet.h>
+#include <cerrno>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <sys/socket.h>
@@ -51,6 +52,18 @@ protected:
         return AuditMtaLocalOnly(params.Value(), indicators, mockContext);
     }
 
+    Result<Status> AuditEffectiveWithShell(const std::string& tools)
+    {
+        Kompli::CommonContext context(nullptr, mockContext.GetStatePath());
+        MockContext shell;
+        EXPECT_CALL(shell, ExecuteCommand(::testing::_)).Times(::testing::Between(1, 2)).WillRepeatedly(::testing::Invoke([&](const std::string& command) {
+            return context.ExecuteCommand("PATH=/nonexistent; " + tools + command);
+        }));
+        MtaLocalOnlyParams params;
+        params.configurationVersion = MtaConfigurationVersion::Version4;
+        return AuditMtaLocalOnly(params, indicators, shell);
+    }
+
     OpenPort CreateOpenPort(int family, int type, const std::string& ip, unsigned short port)
     {
         OpenPort openPort;
@@ -81,6 +94,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, ConfigurationVersionBindings)
         {"1", MtaConfigurationVersion::Version1},
         {"2", MtaConfigurationVersion::Version2},
         {"3", MtaConfigurationVersion::Version3},
+        {"4", MtaConfigurationVersion::Version4},
     };
     for (const auto& version : versions)
     {
@@ -88,9 +102,70 @@ TEST_F(EnsureMTAsLocalOnlyTest, ConfigurationVersionBindings)
         ASSERT_TRUE(params.HasValue()) << version.first;
         EXPECT_EQ(params.Value().configurationVersion.Value(), version.second);
     }
-    for (const auto& version : {"", "0", "4", "None", "Version1", "1 "})
+    for (const auto& version : {"", "0", "5", "04", "None", "Version1", "1 "})
     {
         EXPECT_FALSE(ParseArguments<MtaLocalOnlyParams>({{"configurationVersion", version}}).HasValue()) << version;
+    }
+}
+
+TEST_F(EnsureMTAsLocalOnlyTest, EffectiveListenersRequireExactEndpointsWithoutProcessData)
+{
+    const auto local = AuditEffectiveWithShell(
+        "ss() { printf '%s\\n' 'tcp LISTEN 0 8 127.0.0.1:25 *:*' 'tcp LISTEN 0 8 [::1]:587 *:*' "
+        "'udp UNCONN 0 0 ::1:465 *:*' 'tcp LISTEN 0 8 [2001:db8::465]%eth0:1025 *:*' 'tcp LISTEN 0 8 *:2580 *:*'; }; ");
+    ASSERT_TRUE(local.HasValue());
+    EXPECT_EQ(Status::Compliant, local.Value());
+
+    for (const std::string endpoint : {"127.0.0.2:25", "0.0.0.0:465", "[::]:587", "*:25", "192.0.2.4%lo:587"})
+    {
+        SCOPED_TRACE(endpoint);
+        const auto result =
+            AuditEffectiveWithShell("ss() { printf '%s\\n' 'tcp LISTEN 0 8 [::1]:25 *:*' 'tcp LISTEN 0 8 " + endpoint + " *:*'; return 1; }; ");
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(Status::NonCompliant, result.Value());
+    }
+}
+
+TEST_F(EnsureMTAsLocalOnlyTest, EffectiveListenerAvailabilityIsDistinctFromCommandFailure)
+{
+    const auto missing = AuditEffectiveWithShell("");
+    ASSERT_TRUE(missing.HasValue());
+    EXPECT_EQ(Status::NonCompliant, missing.Value());
+    const auto empty = AuditEffectiveWithShell("ss() { echo diagnostic >&2; return 1; }; ");
+    ASSERT_TRUE(empty.HasValue());
+    EXPECT_EQ(Status::Compliant, empty.Value());
+
+    MtaLocalOnlyParams params;
+    params.configurationVersion = MtaConfigurationVersion::Version4;
+    EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("command -v ss")))
+        .WillOnce(Return(Error("unavailable", EIO)))
+        .WillOnce(Return(Result<std::string>("")));
+    EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(Return(Error("unavailable", EIO)));
+    EXPECT_FALSE(AuditMtaLocalOnly(params, indicators, mockContext).HasValue());
+    EXPECT_FALSE(AuditMtaLocalOnly(params, indicators, mockContext).HasValue());
+}
+
+TEST_F(EnsureMTAsLocalOnlyTest, EffectiveConfigurationChecksEveryBindingOfFirstAvailableAgent)
+{
+    const std::vector<std::pair<std::string, Status>> cases = {
+        {"postconf() { test \"$*\" = '-h inet_interfaces' && echo '0.0.0.0'; }; ", Status::NonCompliant},
+        {"postconf() { echo 'LOCALHOST,127.0.0.42; [::1]'; }; exim() { echo all; }; ", Status::Compliant},
+        {"postconf() { echo 'loopback-only, 192.0.2.4'; return 1; }; ", Status::NonCompliant},
+        {"postconf() { echo 'localhost.example'; }; ", Status::NonCompliant},
+        {"postconf() { echo diagnostic >&2; return 1; }; exim() { echo all; }; ", Status::Compliant},
+        {"exim() { echo 'local_interfaces = <; ::1 ; 127.0.0.7'; }; ", Status::Compliant},
+        {"exim() { echo 'local_interfaces = <; 127.0.0.1 ; ::'; }; ", Status::NonCompliant},
+        {"sendmail() { :; }; awk() { echo 'O DaemonPortOptions=Port=587,Addr=::1' | /usr/bin/awk \"$1\"; }; ", Status::Compliant},
+        {"sendmail() { :; }; awk() { printf '%s\\n' 'O DaemonPortOptions=Addr=127.0.0.1' "
+         "'O DaemonPortOptions=Addr=::1,Addr=192.0.2.8' | /usr/bin/awk \"$1\"; }; ",
+            Status::NonCompliant},
+    };
+    for (const auto& item : cases)
+    {
+        SCOPED_TRACE(item.first);
+        const auto result = AuditEffectiveWithShell("ss() { :; }; " + item.first);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(item.second, result.Value());
     }
 }
 
