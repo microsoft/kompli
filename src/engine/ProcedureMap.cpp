@@ -214,6 +214,7 @@ const ProcedureMap Evaluator::mProcedureMap = {
     {"ShellInitUmask", {MakeHandler(AuditShellInitUmask), nullptr}},
     {"ShellTimeout", {MakeHandler(AuditShellTimeout), MakeHandler(RemediateShellTimeout)}},
     {"ShellTimeoutPolicy", {MakeHandler(AuditShellTimeoutPolicy), nullptr}},
+    {"SshBannerPermissions", {MakeHandler(AuditSshBannerPermissions), nullptr}},
     {"SshHostPrivateKeyPermissions", {MakeHandler(AuditSshHostPrivateKeyPermissions), nullptr}},
     {"SshKeyPermissions", {MakeHandler(AuditSshKeyPermissions), MakeHandler(RemediateSshKeyPermissions)}},
     {"SshdOption", {MakeHandler(AuditSshdOption), MakeHandler(RemediateSshdOption)}},

@@ -477,6 +477,7 @@ run benchmark scripts or enable new remediation handlers.
 | `SystemdUnitState.execStart`, `AuthselectProfile`, `RootLoginPath`, `RootLoginUmask` | Effective service executable, selected authentication profile and consistency, and noninteractive login settings. |
 | `ShellInitUmask`, `ShellTimeoutPolicy` | Every shell mask assignment, or the last numeric timeout and both required attributes in each applicable file. |
 | `SshHostPrivateKeyPermissions`, `LogFilePermissions` with `configurationVersion: "4"` | Effective host key paths and permissions, or file-class-specific log access including linked files. |
+| `SshBannerPermissions` | Checks the effective banner target's numeric owner, group, local root mappings and mode without reading its contents. An unset or missing banner is not a file-access failure; a failed or empty daemon query is. Banner presence is a separate policy. |
 | `LocalWorldWritableFiles`, `LocalUnownedFiles`, `LocalUserDotFiles` | Mount-aware file checks and local interactive homes. A stale or incomplete snapshot is not evidence of compliance. |
 | `DnfSignatureCheck`, `InstalledPackageRequiredBy`, `FirewalldTimestampProtection` | Main and enabled repository settings, cache-only reverse dependencies, and permanent policy in each active zone. |
 | `MtaLocalOnly` with `configurationVersion: "4"` | Mail listeners, including sockets without process information, and every effective binding of the first available mail agent (Postfix, Exim, Sendmail). Without a version the audit checks only listening ports. |

@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <regex>
 #include <sstream>
+#include <sys/stat.h>
 
 namespace Kompli
 {
@@ -124,7 +125,80 @@ Result<Status> SshKeyPermsHelper(bool isPublic, bool isRemediation, IndicatorsTr
     }
     return walkResult.Value();
 }
+
+// A reverse lookup of ID zero can return an alias. Check the first local mapping for root instead.
+bool LocalRootHasZeroId(const std::string& records)
+{
+    std::istringstream input(records);
+    std::string line;
+    while (std::getline(input, line))
+    {
+        std::istringstream fields(line);
+        std::string name, unused, id;
+        if (std::getline(fields, name, ':') && name == "root" && std::getline(fields, unused, ':') && std::getline(fields, id, ':') && !id.empty() &&
+            id.find_first_not_of("0123456789") == std::string::npos)
+        {
+            return id == "0";
+        }
+    }
+    return false;
+}
 } // anonymous namespace
+
+Result<Status> AuditSshBannerPermissions(IndicatorsTree& indicators, ContextInterface& context)
+{
+    const auto config = context.ExecuteCommand("sshd -T 2>/dev/null");
+    if (!config.HasValue() || TrimWhiteSpaces(config.Value()).empty())
+    {
+        return indicators.NonCompliant("Cannot determine the effective SSH banner setting");
+    }
+
+    std::istringstream options(config.Value());
+    std::string line, path;
+    while (std::getline(options, line))
+    {
+        const auto separator = line.find_first_of(" \t");
+        if (separator != std::string::npos && ToLower(line.substr(0, separator)) == "banner")
+        {
+            const auto value = TrimWhiteSpaces(line.substr(separator));
+            if (!value.empty())
+            {
+                path = value;
+            }
+        }
+    }
+    if (path.empty() || path.front() != '/')
+    {
+        return indicators.Compliant("No absolute SSH banner file is configured");
+    }
+
+    struct stat metadata;
+    if (stat(context.GetSpecialFilePath(path).c_str(), &metadata) != 0)
+    {
+        if (errno == ENOENT)
+        {
+            return indicators.Compliant("No SSH banner file to check");
+        }
+        return indicators.NonCompliant("Cannot inspect SSH banner file permissions");
+    }
+    if (metadata.st_uid != 0 || metadata.st_gid != 0)
+    {
+        return indicators.NonCompliant("SSH banner file must have owner and group ID zero");
+    }
+    if ((metadata.st_mode & 0133) != 0)
+    {
+        return indicators.NonCompliant("SSH banner file permits execution or non-owner writes");
+    }
+    for (const auto* database : {"/etc/passwd", "/etc/group"})
+    {
+        const auto records = context.GetFileContents(database);
+        if (!records.HasValue() || !LocalRootHasZeroId(records.Value()))
+        {
+            return indicators.NonCompliant(std::string("Cannot verify root ID zero in ") + database);
+        }
+    }
+    return indicators.Compliant("SSH banner file ownership and permissions are restricted");
+}
 
 Result<Status> AuditSshHostPrivateKeyPermissions(IndicatorsTree& indicators, ContextInterface& context)
 {

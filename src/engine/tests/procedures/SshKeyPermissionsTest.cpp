@@ -6,6 +6,7 @@
 #include "MockContext.h"
 
 #include <SshKeyPermissions.h>
+#include <cerrno>
 #include <fstream>
 #include <gtest/gtest.h>
 #include <map>
@@ -59,6 +60,79 @@ protected:
         }));
     }
 };
+
+TEST_F(EnsureSshKeyPermsTest, BannerAccessDistinguishesAbsenceFromProbeFailure)
+{
+    using Kompli::Result;
+    ASSERT_EQ(0, symlink("loop", (mSshDir + "/loop").c_str()));
+    ASSERT_EQ(0, symlink("missing", (mSshDir + "/dangling").c_str()));
+    EXPECT_CALL(mContext, GetFileContents(testing::_)).Times(0);
+    auto check = [&](const Result<std::string>& response, Status expected) {
+        EXPECT_CALL(mContext, ExecuteCommand("sshd -T 2>/dev/null")).WillOnce(testing::Return(response));
+        const auto result = Kompli::AuditSshBannerPermissions(mIndicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    };
+    check(Kompli::Error(127), Status::NonCompliant);
+    check(Kompli::Error("invalid configuration", 255), Status::NonCompliant);
+    check(std::string("\n"), Status::NonCompliant);
+    check("banner " + mSshDir + "/loop", Status::NonCompliant);
+    check(std::string("port 2022\n"), Status::Compliant);
+    check(std::string("banner none\n"), Status::Compliant);
+    check(std::string("banner relative-name\n"), Status::Compliant);
+    check("banner " + mSshDir + "/missing", Status::Compliant);
+    check("banner " + mSshDir + "/dangling", Status::Compliant);
+}
+
+TEST_F(EnsureSshKeyPermsTest, BannerAccessFollowsLastEffectivePathAndChecksTargetMetadata)
+{
+    const auto file = mContext.MakeTempfile("example");
+    const auto link = mSshDir + "/Login Notice";
+    ASSERT_EQ(0, symlink(file.c_str(), link.c_str()));
+    const std::string config = "banner none\nBanner\t" + link + "  \nport 2022\n";
+    EXPECT_CALL(mContext, ExecuteCommand("sshd -T 2>/dev/null")).WillRepeatedly(testing::Return(Kompli::Result<std::string>(config)));
+    EXPECT_CALL(mContext, GetFileContents("/etc/passwd"))
+        .WillRepeatedly(testing::Return(Kompli::Result<std::string>("alias:x:0:1::/:/bin/sh\nroot:x:0:0::/:/bin/sh\n")));
+    EXPECT_CALL(mContext, GetFileContents("/etc/group")).WillRepeatedly(testing::Return(Kompli::Result<std::string>("root:x:0:")));
+
+    auto check = [&](mode_t mode, uid_t owner, gid_t group, Status expected) {
+        ASSERT_EQ(0, chown(file.c_str(), owner, group));
+        ASSERT_EQ(0, chmod(file.c_str(), mode));
+        const auto result = Kompli::AuditSshBannerPermissions(mIndicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    };
+    check(0644, 0, 0, Status::Compliant);
+    check(0400, 0, 0, Status::Compliant);
+    check(0620, 0, 0, Status::NonCompliant);
+    check(0645, 0, 0, Status::NonCompliant);
+    check(0600, 41, 0, Status::NonCompliant);
+    check(0600, 0, 42, Status::NonCompliant);
+}
+
+TEST_F(EnsureSshKeyPermsTest, BannerAccessRequiresFirstLocalRootMappings)
+{
+    using Kompli::Result;
+    using testing::Return;
+    const auto file = mContext.MakeTempfile("");
+    ASSERT_EQ(0, chmod(file.c_str(), 0600));
+    EXPECT_CALL(mContext, ExecuteCommand("sshd -T 2>/dev/null")).WillRepeatedly(Return(Result<std::string>("banner " + file)));
+    auto check = [&](const Result<std::string>& users, const Result<std::string>& groups, Status expected) {
+        EXPECT_CALL(mContext, GetFileContents("/etc/passwd")).WillOnce(Return(users));
+        EXPECT_CALL(mContext, GetFileContents("/etc/group")).WillRepeatedly(Return(groups));
+        const auto result = Kompli::AuditSshBannerPermissions(mIndicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    };
+    const std::string user = "root:x:0:0::/:/bin/sh\n";
+    const std::string group = "root:x:0:\n";
+    check("root:x:31:0::/:/bin/sh\n" + user, group, Status::NonCompliant);
+    check(Kompli::Error(EACCES), group, Status::NonCompliant);
+    check(user, std::string("other:x:0:\n"), Status::NonCompliant);
+    check(user, "root:x:42:\n" + group, Status::NonCompliant);
+    check(user, Kompli::Error(EACCES), Status::NonCompliant);
+    check(user, "root:x:bad:\n" + group + "root:x:42:", Status::Compliant);
+}
 
 TEST_F(EnsureSshKeyPermsTest, EffectiveHostKeysPreserveCaseAndRepeatedSelections)
 {
