@@ -21,6 +21,8 @@ public:
     unsigned short type;
     unsigned short port;
     std::string interface;
+    // Original ss endpoint for audits whose loopback grammar is stricter than IsLocal().
+    std::string localAddress;
     union
     {
         struct in_addr ip4;
@@ -29,7 +31,15 @@ public:
     bool IsLocal() const;
 };
 
-Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context);
+enum class OpenPortsQueryMode
+{
+    RequireSuccess,
+    // Missing ss returns ENOENT; otherwise inspect stdout even on nonzero exit.
+    // Process details and a parseable IP are not required (unparsed IPs use AF_UNSPEC).
+    EvaluateStdout,
+};
+
+Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context, OpenPortsQueryMode mode = OpenPortsQueryMode::RequireSuccess);
 
 } // namespace Kompli
 
