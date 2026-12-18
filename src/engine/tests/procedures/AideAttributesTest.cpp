@@ -58,6 +58,48 @@ protected:
     }
 };
 
+TEST_F(AideAttributesTest, ReportUsesPreferredEffectiveConfigAndFallsBackOnlyForMissingTool)
+{
+    const auto preferred = context.MakeTempfile("");
+    const auto fallback = context.MakeTempfile("");
+    context.SetSpecialFilePath("/etc/aide/aide.conf", preferred);
+    context.SetSpecialFilePath("/etc/aide.conf", fallback);
+    EXPECT_CALL(context, ExecuteCommand("systemd-analyze cat-config \"" + preferred + "\""))
+        .WillOnce(Return(Result<std::string>("# report_url = file:test\nreport_url = example:alerts\n")))
+        .WillOnce(Return(Result<std::string>("report_url = file:example:\n")))
+        .WillOnce(Return(Result<std::string>(Error(1))));
+    for (auto expected : {Status::Compliant, Status::NonCompliant})
+    {
+        auto result = AuditAideReportDestination({"example:"}, indicators, context);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+    EXPECT_FALSE(AuditAideReportDestination({"example:"}, indicators, context).HasValue());
+    ASSERT_EQ(0, unlink(preferred.c_str()));
+    EXPECT_CALL(context, ExecuteCommand("systemd-analyze cat-config \"" + fallback + "\"")).WillOnce(Return(Result<std::string>(Error(127))));
+    EXPECT_CALL(context, GetFileContents(fallback)).WillOnce(Return(Result<std::string>("report_url=example:other\n")));
+    const auto result = AuditAideReportDestination({"example:"}, indicators, context);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::Compliant, result.Value());
+    EXPECT_FALSE(AuditAideReportDestination({"broken"}, indicators, context).HasValue());
+}
+
+TEST_F(AideAttributesTest, DestinationSchemeIsLiteralAndAnchored)
+{
+    const auto path = context.MakeTempfile("");
+    context.SetSpecialFilePath("/etc/aide/aide.conf", path);
+    EXPECT_CALL(context, ExecuteCommand("systemd-analyze cat-config \"" + path + "\""))
+        .WillOnce(Return(Result<std::string>("report_url = site.log:alerts\n")))
+        .WillOnce(Return(Result<std::string>("report_url = siteXlog:alerts\n")))
+        .WillOnce(Return(Result<std::string>("report_url = other:site.log:alerts\n")));
+    for (const auto expected : {Status::Compliant, Status::NonCompliant, Status::NonCompliant})
+    {
+        const auto result = AuditAideReportDestination({"site.log:"}, indicators, context);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+}
+
 TEST_F(AideAttributesTest, EffectiveAttributes)
 {
     for (const auto& output : {"p+i+n+u+g+s+b+acl+xattrs+sha512\n", "p i n u g s b acl xattrs sha512 sha256\n"})

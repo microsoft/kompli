@@ -19,13 +19,17 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(PROCEDURES
     procedures/AideAttributes.cpp
+    procedures/AideSchedule.cpp
     procedures/AksCommand.cpp
     procedures/NoShellAccountsLocked.cpp
+    procedures/AuditdConfigState.cpp
     procedures/AuditdRules.cpp
     procedures/AuditdWatch.cpp
+    procedures/AuthselectProfile.cpp
     procedures/PasswdGroupsExist.cpp
     procedures/ApparmorProfileState.cpp
     procedures/DconfValue.cpp
+    procedures/DnfSignatureCheck.cpp
     procedures/ShellTimeout.cpp
     procedures/DefaultUmask.cpp
     procedures/FileExists.cpp
@@ -52,6 +56,7 @@ set(PROCEDURES
     procedures/PasswordChangeDate.cpp
     procedures/PasswordPolicyOption.cpp
     procedures/RootPathSecurity.cpp
+    procedures/RsyslogConfig.cpp
     procedures/SshdOption.cpp
     procedures/SysctlValue.cpp
     procedures/SystemAccountShell.cpp
@@ -72,13 +77,17 @@ set(PROCEDURES
 )
 set(SCHEMAS
     procedures/AideAttributes.schema.json
+    procedures/AideSchedule.schema.json
     procedures/AksCommand.schema.json
     procedures/NoShellAccountsLocked.schema.json
+    procedures/AuditdConfigState.schema.json
     procedures/AuditdRules.schema.json
     procedures/AuditdWatch.schema.json
+    procedures/AuthselectProfile.schema.json
     procedures/PasswdGroupsExist.schema.json
     procedures/ApparmorProfileState.schema.json
     procedures/DconfValue.schema.json
+    procedures/DnfSignatureCheck.schema.json
     procedures/ShellTimeout.schema.json
     procedures/DefaultUmask.schema.json
     procedures/FileExists.schema.json
@@ -105,6 +114,7 @@ set(SCHEMAS
     procedures/PasswordChangeDate.schema.json
     procedures/PasswordPolicyOption.schema.json
     procedures/RootPathSecurity.schema.json
+    procedures/RsyslogConfig.schema.json
     procedures/SshdOption.schema.json
     procedures/SysctlValue.schema.json
     procedures/SystemAccountShell.schema.json
@@ -196,6 +206,7 @@ add_library(kompli-engine STATIC
     JsonWrapper.cpp
     KernelModuleTools.cpp
     ListValidShells.cpp
+    LocalFilesystem.cpp
     LuaEvaluator.cpp
     LuaProcedures.cpp
     NetworkTools.cpp

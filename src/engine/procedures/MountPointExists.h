@@ -12,6 +12,9 @@ struct MountPointExistsParams
 {
     /// Mount point to check
     std::string mountPoint;
+
+    /// Require nonvolatile backing storage for the mounted target
+    Optional<bool> requirePersistent;
 };
 
 Result<Status> AuditMountPointExists(const MountPointExistsParams& params, IndicatorsTree& indicators, ContextInterface& context);

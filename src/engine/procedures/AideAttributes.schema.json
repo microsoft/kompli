@@ -34,6 +34,29 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "required": [
+            "AideReportDestination"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "AideReportDestination": {
+              "type": "object",
+              "required": [
+                "scheme"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "scheme": {
+                  "type": "string",
+                  "description": "Required URL scheme including its trailing colon",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:([A-Za-z][A-Za-z0-9+.-]*:)$|(^[A-Za-z][A-Za-z0-9+.-]*:$))"
+                }
+              }
+            }
+          }
         }
       ]
     },

@@ -6,14 +6,18 @@
 #define KOMPLI_PROCEDURE_MAP_H
 
 #include <AideAttributes.h>
+#include <AideSchedule.h>
 #include <AksCommand.h>
 #include <ApparmorProfileState.h>
+#include <AuditdConfigState.h>
 #include <AuditdRules.h>
 #include <AuditdWatch.h>
+#include <AuthselectProfile.h>
 #include <BenchmarkSettings.h>
 #include <CommandOutputMatch.h>
 #include <DconfValue.h>
 #include <DefaultUmask.h>
+#include <DnfSignatureCheck.h>
 #include <FileExists.h>
 #include <FilePermissions.h>
 #include <FileRegexMatch.h>
@@ -39,6 +43,7 @@
 #include <PasswordChangeDate.h>
 #include <PasswordPolicyOption.h>
 #include <RootPathSecurity.h>
+#include <RsyslogConfig.h>
 #include <SCE.h>
 #include <ShadowField.h>
 #include <ShellTimeout.h>
@@ -87,6 +92,19 @@ inline const std::map<std::string, AksCommandOperation>& MapEnum<AksCommandOpera
     return map;
 }
 
+// Maps the AuditdConfigMode enum labels to the enum values.
+template <>
+inline const std::map<std::string, AuditdConfigMode>& MapEnum<AuditdConfigMode>()
+{
+    static const std::map<std::string, AuditdConfigMode> map = {
+        {"continue_on_error", AuditdConfigMode::ContinueOnError},
+        {"lock_at_boot", AuditdConfigMode::Immutable},
+        {"compiled_rules_current", AuditdConfigMode::Merged},
+        {"allow_task_auditing", AuditdConfigMode::SyscallNotSuppressed},
+    };
+    return map;
+}
+
 // Maps the Behavior enum labels to the enum values.
 template <>
 inline const std::map<std::string, Behavior>& MapEnum<Behavior>()
@@ -122,6 +140,17 @@ inline const std::map<std::string, DconfOperation>& MapEnum<DconfOperation>()
     static const std::map<std::string, DconfOperation> map = {
         {"eq", DconfOperation::Eq},
         {"ne", DconfOperation::Ne},
+    };
+    return map;
+}
+
+// Maps the FileExistsType enum labels to the enum values.
+template <>
+inline const std::map<std::string, FileExistsType>& MapEnum<FileExistsType>()
+{
+    static const std::map<std::string, FileExistsType> map = {
+        {"regular", FileExistsType::Regular},
+        {"regular-no-follow", FileExistsType::RegularNoFollow},
     };
     return map;
 }
@@ -182,6 +211,7 @@ inline const std::map<std::string, MtaConfigurationVersion>& MapEnum<MtaConfigur
         {"1", MtaConfigurationVersion::Version1},
         {"2", MtaConfigurationVersion::Version2},
         {"3", MtaConfigurationVersion::Version3},
+        {"4", MtaConfigurationVersion::Version4},
     };
     return map;
 }
@@ -219,6 +249,18 @@ inline const std::map<std::string, PackageManagerType>& MapEnum<PackageManagerTy
         {"autodetect", PackageManagerType::Autodetect},
         {"rpm", PackageManagerType::RPM},
         {"dpkg", PackageManagerType::DPKG},
+    };
+    return map;
+}
+
+// Maps the RsyslogMode enum labels to the enum values.
+template <>
+inline const std::map<std::string, RsyslogMode>& MapEnum<RsyslogMode>()
+{
+    static const std::map<std::string, RsyslogMode> map = {
+        {"file_mode", RsyslogMode::FileMode},
+        {"no_receivers", RsyslogMode::NoReceivers},
+        {"forward_tls", RsyslogMode::ForwardTls},
     };
     return map;
 }
@@ -320,6 +362,16 @@ struct Bindings<AideAttributesParams>
     static constexpr auto members = std::make_tuple(&T::configPath, &T::filename, &T::attributes);
 };
 
+// Defines the bindings for the AideReportDestinationParams structure.
+template <>
+struct Bindings<AideReportDestinationParams>
+{
+    using T = AideReportDestinationParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::scheme);
+};
+
 // Defines the bindings for the AksCommandParams structure.
 template <>
 struct Bindings<AksCommandParams>
@@ -340,14 +392,24 @@ struct Bindings<ApparmorProfileStateParams>
     static constexpr auto members = std::make_tuple(&T::enforce);
 };
 
+// Defines the bindings for the AuditdConfigStateParams structure.
+template <>
+struct Bindings<AuditdConfigStateParams>
+{
+    using T = AuditdConfigStateParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::mode);
+};
+
 // Defines the bindings for the AuditdRulesParams structure.
 template <>
 struct Bindings<AuditdRulesParams>
 {
     using T = AuditdRulesParams;
-    static constexpr size_t size = 3;
+    static constexpr size_t size = 4;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::searchItem, &T::excludeOption, &T::requiredOptions);
+    static constexpr auto members = std::make_tuple(&T::searchItem, &T::excludeOption, &T::requiredOptions, &T::configurationVersion);
 };
 
 // Defines the bindings for the AuditdWatchParams structure.
@@ -365,9 +427,19 @@ template <>
 struct Bindings<CommandOutputMatchParams>
 {
     using T = CommandOutputMatchParams;
-    static constexpr size_t size = 4;
+    static constexpr size_t size = 5;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::command, &T::awk, &T::pattern, &T::type);
+    static constexpr auto members = std::make_tuple(&T::command, &T::awk, &T::pattern, &T::type, &T::noneMatches);
+};
+
+// Defines the bindings for the ProcessDomainReportParams structure.
+template <>
+struct Bindings<ProcessDomainReportParams>
+{
+    using T = ProcessDomainReportParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::domain);
 };
 
 // Defines the bindings for the DconfValueParams structure.
@@ -380,14 +452,34 @@ struct Bindings<DconfValueParams>
     static constexpr auto members = std::make_tuple(&T::key, &T::value, &T::operation);
 };
 
+// Defines the bindings for the UmaskFloorParams structure.
+template <>
+struct Bindings<UmaskFloorParams>
+{
+    using T = UmaskFloorParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::floor);
+};
+
+// Defines the bindings for the DnfSignatureCheckParams structure.
+template <>
+struct Bindings<DnfSignatureCheckParams>
+{
+    using T = DnfSignatureCheckParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::setting);
+};
+
 // Defines the bindings for the FileExistsParams structure.
 template <>
 struct Bindings<FileExistsParams>
 {
     using T = FileExistsParams;
-    static constexpr size_t size = 1;
+    static constexpr size_t size = 2;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::filename);
+    static constexpr auto members = std::make_tuple(&T::filename, &T::fileType);
 };
 
 // Defines the bindings for the FilePermissionsParams structure.
@@ -405,9 +497,9 @@ template <>
 struct Bindings<FilePermissionsCollectionParams>
 {
     using T = FilePermissionsCollectionParams;
-    static constexpr size_t size = 16;
+    static constexpr size_t size = 17;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::directory, &T::recurse, &T::directoriesOnly, &T::allFileTypes, &T::excludeSymlinks, &T::excludeDirectories, &T::maximumUid, &T::maximumGid, &T::filePattern, &T::filePatternIsRegex, &T::owner, &T::group, &T::groupId, &T::permissions, &T::mask, &T::behavior);
+    static constexpr auto members = std::make_tuple(&T::directory, &T::recurse, &T::directoriesOnly, &T::allFileTypes, &T::excludeSymlinks, &T::excludeDirectories, &T::maximumUid, &T::maximumGid, &T::filePattern, &T::filePatternIsRegex, &T::owner, &T::group, &T::groupId, &T::permissions, &T::mask, &T::behavior, &T::configurationVersion);
 };
 
 // Defines the bindings for the FileRegexMatchParams structure.
@@ -460,14 +552,24 @@ struct Bindings<KernelModuleUnavailableParams>
     static constexpr auto members = std::make_tuple(&T::moduleName);
 };
 
+// Defines the bindings for the InstalledKernelModuleUnavailableParams structure.
+template <>
+struct Bindings<InstalledKernelModuleUnavailableParams>
+{
+    using T = InstalledKernelModuleUnavailableParams;
+    static constexpr size_t size = 3;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::lookupName, &T::moduleType, &T::moduleName);
+};
+
 // Defines the bindings for the LogFilePermissionsParams structure.
 template <>
 struct Bindings<LogFilePermissionsParams>
 {
     using T = LogFilePermissionsParams;
-    static constexpr size_t size = 2;
+    static constexpr size_t size = 3;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::path, &T::lowAccess);
+    static constexpr auto members = std::make_tuple(&T::path, &T::lowAccess, &T::configurationVersion);
 };
 
 // Defines the bindings for the LoginDefsOptionParams structure.
@@ -485,9 +587,9 @@ template <>
 struct Bindings<MountPointExistsParams>
 {
     using T = MountPointExistsParams;
-    static constexpr size_t size = 1;
+    static constexpr size_t size = 2;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::mountPoint);
+    static constexpr auto members = std::make_tuple(&T::mountPoint, &T::requirePersistent);
 };
 
 // Defines the bindings for the MtaLocalOnlyParams structure.
@@ -550,6 +652,16 @@ struct Bindings<PackageInstalledParams>
     static constexpr auto members = std::make_tuple(&T::packageName, &T::minPackageVersion, &T::packageManager);
 };
 
+// Defines the bindings for the InstalledPackageRequiredByParams structure.
+template <>
+struct Bindings<InstalledPackageRequiredByParams>
+{
+    using T = InstalledPackageRequiredByParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::packageName);
+};
+
 // Defines the bindings for the PasswordPolicyOptionParams structure.
 template <>
 struct Bindings<PasswordPolicyOptionParams>
@@ -558,6 +670,16 @@ struct Bindings<PasswordPolicyOptionParams>
     static constexpr size_t size = 5;
     static const char* names[];
     static constexpr auto members = std::make_tuple(&T::policy, &T::option, &T::value, &T::integratePam, &T::syncHistoryConfig);
+};
+
+// Defines the bindings for the RsyslogConfigParams structure.
+template <>
+struct Bindings<RsyslogConfigParams>
+{
+    using T = RsyslogConfigParams;
+    static constexpr size_t size = 2;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::mode, &T::mask);
 };
 
 // Defines the bindings for the SCEParams structure.
@@ -578,6 +700,16 @@ struct Bindings<ShadowFieldParams>
     static constexpr size_t size = 5;
     static const char* names[];
     static constexpr auto members = std::make_tuple(&T::username, &T::usernameOperation, &T::field, &T::value, &T::operation);
+};
+
+// Defines the bindings for the ShellTimeoutPolicyParams structure.
+template <>
+struct Bindings<ShellTimeoutPolicyParams>
+{
+    using T = ShellTimeoutPolicyParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::maximumSeconds);
 };
 
 // Defines the bindings for the SshKeyPermissionsParams structure.
@@ -625,9 +757,9 @@ template <>
 struct Bindings<SystemdUnitStateParams>
 {
     using T = SystemdUnitStateParams;
-    static constexpr size_t size = 6;
+    static constexpr size_t size = 7;
     static const char* names[];
-    static constexpr auto members = std::make_tuple(&T::unitName, &T::activeState, &T::subState, &T::loadState, &T::unitFileState, &T::unit);
+    static constexpr auto members = std::make_tuple(&T::unitName, &T::activeState, &T::subState, &T::loadState, &T::unitFileState, &T::unit, &T::execStart);
 };
 
 // Defines the bindings for the TestingProcedureParams structure.
@@ -697,6 +829,9 @@ namespace std
 // Returns a string representation of the AksCommandOperation enum value.
 string to_string(Kompli::AksCommandOperation value) noexcept(false); // NOLINT(*-identifier-naming)
 
+// Returns a string representation of the AuditdConfigMode enum value.
+string to_string(Kompli::AuditdConfigMode value) noexcept(false); // NOLINT(*-identifier-naming)
+
 // Returns a string representation of the Behavior enum value.
 string to_string(Kompli::Behavior value) noexcept(false); // NOLINT(*-identifier-naming)
 
@@ -705,6 +840,9 @@ string to_string(Kompli::RegexType value) noexcept(false); // NOLINT(*-identifie
 
 // Returns a string representation of the DconfOperation enum value.
 string to_string(Kompli::DconfOperation value) noexcept(false); // NOLINT(*-identifier-naming)
+
+// Returns a string representation of the FileExistsType enum value.
+string to_string(Kompli::FileExistsType value) noexcept(false); // NOLINT(*-identifier-naming)
 
 // Returns a string representation of the Operation enum value.
 string to_string(Kompli::Operation value) noexcept(false); // NOLINT(*-identifier-naming)
@@ -726,6 +864,9 @@ string to_string(Kompli::InterfaceFlag value) noexcept(false); // NOLINT(*-ident
 
 // Returns a string representation of the PackageManagerType enum value.
 string to_string(Kompli::PackageManagerType value) noexcept(false); // NOLINT(*-identifier-naming)
+
+// Returns a string representation of the RsyslogMode enum value.
+string to_string(Kompli::RsyslogMode value) noexcept(false); // NOLINT(*-identifier-naming)
 
 // Returns a string representation of the ComparisonOperation enum value.
 string to_string(Kompli::ComparisonOperation value) noexcept(false); // NOLINT(*-identifier-naming)

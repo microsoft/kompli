@@ -6,6 +6,21 @@
         {
           "type": "object",
           "required": [
+            "RootLoginPath"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "RootLoginPath": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "RootPathSecurity"
           ],
           "additionalProperties": false,

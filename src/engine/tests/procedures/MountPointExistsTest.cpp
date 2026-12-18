@@ -89,3 +89,43 @@ TEST_F(EnsureMountPointExistsTest, AuditFindmntCommandFails)
     ASSERT_FALSE(result.HasValue());
     ASSERT_NE(result.Error().message.find("Failed to execute findmnt command"), std::string::npos);
 }
+
+TEST_F(EnsureMountPointExistsTest, StorageRequirementAppliesOnlyToTheExactMount)
+{
+    const std::string output = "/srv xfs\n/srv/ephemeral tmpfs\n/srv/cache ramfs\n/srv/bind ext4\n";
+    EXPECT_CALL(mContext, ExecuteCommand("findmnt -knr -o TARGET,FSTYPE")).WillRepeatedly(Return(Result<std::string>(output)));
+    MountPointExistsParams params;
+    params.requirePersistent = true;
+    for (const auto* path : {"/srv/ephemeral", "/srv/cache", "/srv/child"})
+    {
+        params.mountPoint = path;
+        auto result = AuditMountPointExists(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(Status::NonCompliant, result.Value()) << path;
+    }
+    params.mountPoint = "/srv/bind";
+    auto result = AuditMountPointExists(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::Compliant, result.Value());
+    params.requirePersistent = false;
+    params.mountPoint = "/srv/cache";
+    result = AuditMountPointExists(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::Compliant, result.Value());
+}
+
+TEST_F(EnsureMountPointExistsTest, MissingStorageEvidenceCannotPass)
+{
+    MountPointExistsParams params;
+    params.mountPoint = "/srv/example";
+    params.requirePersistent = true;
+    EXPECT_CALL(mContext, ExecuteCommand("findmnt -knr -o TARGET,FSTYPE"))
+        .WillOnce(Return(Result<std::string>("/srv/example\n")))
+        .WillOnce(Return(Result<std::string>(Error("not found", 127))));
+    auto result = AuditMountPointExists(params, indicators, mContext);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(EBADMSG, result.Error().code);
+    result = AuditMountPointExists(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::NonCompliant, result.Value());
+}

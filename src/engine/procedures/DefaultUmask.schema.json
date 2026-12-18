@@ -17,6 +17,52 @@
               "properties": {}
             }
           }
+        },
+        {
+          "type": "object",
+          "required": [
+            "RootLoginUmask"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "RootLoginUmask": {
+              "type": "object",
+              "required": [
+                "floor"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "floor": {
+                  "type": "string",
+                  "description": "Minimum set of denied permission bits",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:([0-7]{3,4})$|(^[0-7]{3,4}$))"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "ShellInitUmask"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "ShellInitUmask": {
+              "type": "object",
+              "required": [
+                "floor"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "floor": {
+                  "type": "string",
+                  "description": "Minimum set of denied permission bits",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:([0-7]{3,4})$|(^[0-7]{3,4}$))"
+                }
+              }
+            }
+          }
         }
       ]
     },

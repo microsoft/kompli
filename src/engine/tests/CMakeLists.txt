@@ -107,12 +107,16 @@ check_wrapper_compile_case(Result "${result_rejects_const_rvalue_arrow_access_so
 
 set(PROCEDURES
     procedures/AideAttributesTest.cpp
+    procedures/AideScheduleTest.cpp
     procedures/AksCommandTest.cpp
+    procedures/AuditdConfigStateTest.cpp
     procedures/AuditdRulesTest.cpp
     procedures/AuditdWatchTest.cpp
+    procedures/AuthselectProfileTest.cpp
     procedures/NoShellAccountsLockedTest.cpp
     procedures/ApparmorProfileStateTest.cpp
     procedures/DconfValueTest.cpp
+    procedures/DnfSignatureCheckTest.cpp
     procedures/ShellTimeoutTest.cpp
     procedures/DefaultUmaskTest.cpp
     procedures/FileExistsTest.cpp
@@ -136,12 +140,14 @@ set(PROCEDURES
     procedures/PasswordPolicyOptionTest.cpp
     procedures/NoUnownedFilesTest.cpp
     procedures/RootPathSecurityTest.cpp
+    procedures/RsyslogConfigTest.cpp
     procedures/SshKeyPermissionsTest.cpp
     procedures/SshdOptionTest.cpp
     procedures/SshdOptionRemediationTest.cpp
     procedures/SysctlValueTest.cpp
     procedures/SystemAccountShellTest.cpp
     procedures/UniqueUserIdTest.cpp
+    procedures/UserDotFilePermissionsTest.cpp
     procedures/WirelessDisabledTest.cpp
     procedures/XdmcpDisabledTest.cpp
     procedures/CommandOutputMatchTest.cpp
