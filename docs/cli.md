@@ -278,7 +278,7 @@ mode). Unified definitions carry default values for every parameter.
   per-rule object already has a required `parameters` field — the actually-
   used values (defaults or overrides) are threaded through into it.
 
-### `kompli run <plan-file>`
+### `kompli run [--show-only-executed-rules] <plan-file>`
 
 Executes a plan: for each `benchmarks[]` entry, re-resolves its `file` and
 re-validates applicability **once for that file** against the current host,
@@ -307,9 +307,11 @@ document covering the whole plan.
   have changed between the two commands (TOCTOU). This is drift *reduction*,
   not a hard guarantee — accepted tradeoff, not a gap to close later.
 - A rule that exists in a benchmark file but is **absent** from that block's
-  `rules` map is not evaluated, and appears in the result with a `Skipped`
-  status (see §3) rather than being silently omitted — distinguishing
-  "skipped by the plan" from "just not present in the output" in the JSON.
+  `rules` map is not evaluated. By default it appears in the result with a
+  `Skipped` status (see §3). Use `--show-only-executed-rules` to omit these
+  entries from the JSON. This does not change rule execution, the overall
+  status, or the exit code. Evaluated rules with a `NotApplicable` result
+  are still included.
 - A rule set to `enforce` fails that rule with a logged error (honoring
   `--continue-on-error`) rather than producing a result for it — `enforce`
   has no execution backend (see §2's note on the reserved value).

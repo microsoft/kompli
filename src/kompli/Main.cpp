@@ -59,6 +59,7 @@ using Kompli::TelemetryEventType;
 using Kompli::BenchmarkDefinition::BenchmarkDocument;
 using Kompli::BenchmarkDefinition::ParseFile;
 using Kompli::BenchmarkFormatters::BenchmarkFormatter;
+using Kompli::BenchmarkFormatters::SkippedRules;
 using Kompli::BenchmarkIO::RefuseUnsafeLogFile;
 using Kompli::Cli::ApplyParameterOverrides;
 using Kompli::Cli::CheckUniqueBenchmarkFiles;
@@ -417,7 +418,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    auto formatterResult = BenchmarkFormatter::Begin(distributionInfo);
+    auto formatterResult = BenchmarkFormatter::Begin(distributionInfo, options.showOnlyExecutedRules ? SkippedRules::Omit : SkippedRules::Include);
     if (!formatterResult.HasValue())
     {
         OsConfigLogError(logHandle.get(), "Failed to begin formatted output: %s", formatterResult.Error().message.c_str());

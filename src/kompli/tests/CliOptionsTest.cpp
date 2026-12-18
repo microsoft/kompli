@@ -233,6 +233,25 @@ TEST(CliOptionsSmokeTest, RunWithPlanFilename)
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value().command, Command::Run);
     EXPECT_EQ(result.Value().input, "plan.json");
+    EXPECT_FALSE(result.Value().showOnlyExecutedRules);
+}
+
+TEST(CliOptionsSmokeTest, RunWithShowOnlyExecutedRules)
+{
+    ArgvHelper a{"prog", "run", "--show-only-executed-rules", "plan.json"};
+    auto result = ParseCommandLine(a.Argc(), a.Argv());
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_TRUE(result.Value().showOnlyExecutedRules);
+    EXPECT_EQ(result.Value().input, "plan.json");
+}
+
+TEST(CliOptionsSmokeTest, ShowOnlyExecutedRulesIsRejectedOutsideRun)
+{
+    for (const auto* command : {"plan", "list", "render"})
+    {
+        ArgvHelper a{"prog", command, "--show-only-executed-rules", "input.json"};
+        EXPECT_FALSE(ParseCommandLine(a.Argc(), a.Argv()).HasValue()) << command;
+    }
 }
 
 TEST(CliOptionsSmokeTest, RunWithToggleIsRejected)

@@ -18,6 +18,12 @@ namespace Kompli
 {
 namespace BenchmarkFormatters
 {
+enum class SkippedRules
+{
+    Include,
+    Omit
+};
+
 // Formats a compliance scan run as a canonical JSON result document. Obtain an
 // instance via Begin(), which initialises the result envelope and binds host
 // provenance from the supplied DistributionInfo. Call AddEntry() for each
@@ -25,7 +31,7 @@ namespace BenchmarkFormatters
 class BenchmarkFormatter
 {
 public:
-    static Result<BenchmarkFormatter> Begin(DistributionInfo distributionInfo);
+    static Result<BenchmarkFormatter> Begin(DistributionInfo distributionInfo, SkippedRules skippedRules = SkippedRules::Include);
 
     ~BenchmarkFormatter() = default;
     BenchmarkFormatter(const BenchmarkFormatter&) = delete;
@@ -36,19 +42,19 @@ public:
     Optional<Error> AddEntry(const BenchmarkIO::Resource& entry, Status status, const std::string& payload,
         const std::map<std::string, std::string>& parameters, Action action) &;
     // A rule present in the benchmark file but never executed (e.g. absent
-    // from a `run` plan's rules map) - see RuleResult.hpp's
-    // BuildSkippedRuleResultJson.
+    // from a `run` plan's rules map). No-op when skipped rules are omitted.
     Optional<Error> AddSkippedEntry(const BenchmarkIO::Resource& entry, const std::map<std::string, std::string>& parameters) &;
     Result<std::string> Finish(Status status) &&;
 
 private:
     static std::string ToISODatetime(const std::chrono::system_clock::time_point& tp);
-    explicit BenchmarkFormatter(DistributionInfo distributionInfo);
+    BenchmarkFormatter(DistributionInfo distributionInfo, SkippedRules skippedRules);
 
     Optional<Error> AppendRuleJson(JsonWrapper rule) &;
 
     std::chrono::time_point<std::chrono::steady_clock> mBegin;
     DistributionInfo mDistributionInfo;
+    SkippedRules mSkippedRules;
     JsonWrapper mJson;
 };
 } // namespace BenchmarkFormatters

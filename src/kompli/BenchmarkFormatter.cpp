@@ -29,14 +29,15 @@ string BenchmarkFormatter::ToISODatetime(const system_clock::time_point& tp)
     return buffer;
 }
 
-BenchmarkFormatter::BenchmarkFormatter(DistributionInfo distributionInfo)
-    : mDistributionInfo(std::move(distributionInfo))
+BenchmarkFormatter::BenchmarkFormatter(DistributionInfo distributionInfo, SkippedRules skippedRules)
+    : mDistributionInfo(std::move(distributionInfo)),
+      mSkippedRules(skippedRules)
 {
 }
 
-Result<BenchmarkFormatter> BenchmarkFormatter::Begin(DistributionInfo distributionInfo)
+Result<BenchmarkFormatter> BenchmarkFormatter::Begin(DistributionInfo distributionInfo, SkippedRules skippedRules)
 {
-    BenchmarkFormatter formatter(std::move(distributionInfo));
+    BenchmarkFormatter formatter(std::move(distributionInfo), skippedRules);
 
     auto json = JsonWrapper::MakeObject();
     if (!json.HasValue())
@@ -106,6 +107,11 @@ Optional<Error> BenchmarkFormatter::AddEntry(const BenchmarkIO::Resource& entry,
 
 Optional<Error> BenchmarkFormatter::AddSkippedEntry(const BenchmarkIO::Resource& entry, const std::map<std::string, std::string>& parameters) &
 {
+    if (mSkippedRules == SkippedRules::Omit)
+    {
+        return Optional<Error>();
+    }
+
     auto resultWrapper = BenchmarkIO::BuildSkippedRuleResultJson(entry, parameters);
     if (!resultWrapper.HasValue())
     {

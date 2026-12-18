@@ -18,6 +18,7 @@ using Kompli::DistributionInfo;
 using Kompli::LinuxDistribution;
 using Kompli::Status;
 using Kompli::BenchmarkFormatters::BenchmarkFormatter;
+using Kompli::BenchmarkFormatters::SkippedRules;
 using Kompli::BenchmarkIO::Resource;
 
 namespace
@@ -396,6 +397,30 @@ TEST(BenchmarkFormatterTest, SkippedEntryIsLabelledAndCarriesNoAction)
     ASSERT_NE(tags, nullptr);
     ASSERT_EQ(json_array_get_count(tags), 1u);
     EXPECT_STREQ(json_array_get_string(tags, 0), "level:l1");
+}
+
+TEST(BenchmarkFormatterTest, OmitSkippedRulesKeepsExecutedEntriesIncludingNotApplicable)
+{
+    auto formatterResult = BenchmarkFormatter::Begin(TestDistribution(), SkippedRules::Omit);
+    ASSERT_TRUE(formatterResult.HasValue());
+    auto& formatter = formatterResult.Value();
+    ASSERT_FALSE(formatter.AddEntry(MakeResource("1.1", "1.1 First", "First"), Status::NonCompliant, "[]", {}, Action::Audit).HasValue());
+    ASSERT_FALSE(formatter.AddSkippedEntry(MakeResource("1.2", "1.2 Skipped", "Skipped"), {}).HasValue());
+    ASSERT_FALSE(formatter.AddEntry(MakeResource("1.3", "1.3 Third", "Third"), Status::NotApplicable, "[]", {}, Action::Audit).HasValue());
+    auto result = std::move(formatter).Finish(Status::NonCompliant);
+    ASSERT_TRUE(result.HasValue());
+
+    ParsedJson doc(result.Value());
+    ASSERT_NE(doc.object, nullptr);
+    EXPECT_STREQ(json_object_get_string(doc.object, "status"), "NonCompliant");
+    JSON_Array* rules = json_object_get_array(doc.object, "rules");
+    ASSERT_EQ(json_array_get_count(rules), 2u);
+    JSON_Object* first = json_array_get_object(rules, 0);
+    EXPECT_STREQ(json_object_get_string(first, "id"), "1.1");
+    EXPECT_STREQ(json_object_get_string(first, "status"), "NonCompliant");
+    JSON_Object* second = json_array_get_object(rules, 1);
+    EXPECT_STREQ(json_object_get_string(second, "id"), "1.3");
+    EXPECT_STREQ(json_object_get_string(second, "status"), "NotApplicable");
 }
 
 TEST(BenchmarkFormatterTest, MultipleEntriesArePreservedInOrder)

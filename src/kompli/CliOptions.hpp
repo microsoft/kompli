@@ -93,6 +93,7 @@ struct Options
     bool debug = false;
     bool telemetryEnabled = false;
     bool continueOnError = false;
+    bool showOnlyExecutedRules = false;
     Optional<std::string> logFile;
     Optional<Format> format;
     Command command = Command::Help;
