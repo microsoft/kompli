@@ -189,6 +189,7 @@ add_executable(kompli-engine-tests
     RegexTest.cpp
     ResultTest.cpp
     ResultEvidenceTest.cpp
+    ShellEscapedPathTest.cpp
     StringToolsTest.cpp
     TemporaryDirectoryTest.cpp
     UsersIteratorTest.cpp

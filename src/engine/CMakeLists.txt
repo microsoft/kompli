@@ -208,6 +208,7 @@ add_library(kompli-engine STATIC
     ProcedureMap.cpp
     Result.cpp
     ResultEvidence.cpp
+    ShellEscapedPath.cpp
     StringTools.cpp
     SystemdCatConfig.cpp
     Telemetry.cpp
