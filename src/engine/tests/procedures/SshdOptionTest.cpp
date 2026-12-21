@@ -22,11 +22,10 @@ using Kompli::SshdOptionParams;
 using Kompli::Status;
 using ::testing::Return;
 
-static const char sshdInitialCommand[] = "/usr/sbin/sshd -T 2>&1";
 static const char hostnameCommand[] = "hostname";
 static const char hostAddressCommand[] = "hostname -I | cut -d ' ' -f1";
-static const char sshdSimpleCommand[] = "/usr/sbin/sshd -T";
-static const char sshdComplexCommand[] = "/usr/sbin/sshd -T -C user=root -C host=testhost -C addr=1.2.3.4";
+static const char sshdSimpleCommand[] = "exec '/usr/sbin/sshd' '-T'";
+static const char sshdComplexCommand[] = "exec '/usr/sbin/sshd' '-T' '-C' 'user=root' '-C' 'host=testhost' '-C' 'addr=1.2.3.4'";
 static const char sshdSpecialOptionsOutput[] =
     "port 22\n"
     "maxstartups 10:30:60\n"
@@ -76,7 +75,7 @@ protected:
 
 TEST_F(EnsureSshdOptionTest, InitialCommandFails)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(Error("Command failed", -1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(Error("Command failed", -1))));
 
     SshdOptionParams params;
     params.option = {{"permitrootlogin"}};
@@ -90,8 +89,6 @@ TEST_F(EnsureSshdOptionTest, InitialCommandFails)
 
 TEST_F(EnsureSshdOptionTest, SimpleConfigOptionExists)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -107,8 +104,6 @@ TEST_F(EnsureSshdOptionTest, SimpleConfigOptionExists)
 
 TEST_F(EnsureSshdOptionTest, SimpleConfigOptionMismatch)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -124,8 +119,6 @@ TEST_F(EnsureSshdOptionTest, SimpleConfigOptionMismatch)
 
 TEST_F(EnsureSshdOptionTest, ConfigOptionNotFound)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -140,9 +133,10 @@ TEST_F(EnsureSshdOptionTest, ConfigOptionNotFound)
 
 TEST_F(EnsureSshdOptionTest, CommandFailure)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(hostnameCommand)).WillOnce(Return(Result<std::string>("testhost\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(hostAddressCommand)).WillOnce(Return(Result<std::string>("1.2.3.4\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(sshdComplexCommand)).WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));
     SshdOptionParams params;
     params.option = {{"permitrootlogin"}};
     params.value = "no";
@@ -150,12 +144,12 @@ TEST_F(EnsureSshdOptionTest, CommandFailure)
     auto result = AuditSshdOption(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     ASSERT_TRUE(result.Error().message.find("Failed to get sshd options:") != std::string::npos);
-    ASSERT_TRUE(result.Error().message.find("Failed to execute /usr/sbin/sshd -T") != std::string::npos);
+    ASSERT_TRUE(result.Error().message.find("Failed to execute sshd -T with a Match context") != std::string::npos);
 }
 
 TEST_F(EnsureSshdOptionTest, WithMatchGroupConfig)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithMatchGroupOutput)));
 
     EXPECT_CALL(mContext, ExecuteShellCommand(hostnameCommand)).WillOnce(Return(Result<std::string>("testhost\n")));
 
@@ -174,7 +168,7 @@ TEST_F(EnsureSshdOptionTest, WithMatchGroupConfig)
 
 TEST_F(EnsureSshdOptionTest, HostnameCommandFailure)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithMatchGroupOutput)));
 
     EXPECT_CALL(mContext, ExecuteShellCommand(hostnameCommand)).WillOnce(Return(Result<std::string>(Error("Hostname command failed", -1))));
 
@@ -190,7 +184,7 @@ TEST_F(EnsureSshdOptionTest, HostnameCommandFailure)
 
 TEST_F(EnsureSshdOptionTest, HostAddressCommandFailure)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithMatchGroupOutput)));
 
     EXPECT_CALL(mContext, ExecuteShellCommand(hostnameCommand)).WillOnce(Return(Result<std::string>("testhost\n")));
 
@@ -208,8 +202,6 @@ TEST_F(EnsureSshdOptionTest, HostAddressCommandFailure)
 
 TEST_F(EnsureSshdOptionTest, RegexMatches)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -223,8 +215,6 @@ TEST_F(EnsureSshdOptionTest, RegexMatches)
 
 TEST_F(EnsureSshdOptionTest, RegexDoesNotMatch)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -238,8 +228,6 @@ TEST_F(EnsureSshdOptionTest, RegexDoesNotMatch)
 
 TEST_F(EnsureSshdOptionTest, ComplexRegexMatches)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -253,8 +241,6 @@ TEST_F(EnsureSshdOptionTest, ComplexRegexMatches)
 
 TEST_F(EnsureSshdOptionTest, RegexWordBoundaryMatchesCompleteValue)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -268,7 +254,6 @@ TEST_F(EnsureSshdOptionTest, RegexWordBoundaryMatchesCompleteValue)
 
 TEST_F(EnsureSshdOptionTest, OperationNotMatch_Compliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -283,7 +268,6 @@ TEST_F(EnsureSshdOptionTest, OperationNotMatch_Compliant)
 
 TEST_F(EnsureSshdOptionTest, OperationNotMatch_NonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -298,7 +282,6 @@ TEST_F(EnsureSshdOptionTest, OperationNotMatch_NonCompliant)
 
 TEST_F(EnsureSshdOptionTest, OperationNotMatch_MissingOptionIsCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -316,7 +299,6 @@ TEST_F(EnsureSshdOptionTest, OperationNotMatch_MissingOptionIsCompliant)
 
 TEST_F(EnsureSshdOptionTest, OperationNumericLt_Compliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -331,7 +313,6 @@ TEST_F(EnsureSshdOptionTest, OperationNumericLt_Compliant)
 
 TEST_F(EnsureSshdOptionTest, OperationNumericLt_NonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -346,7 +327,6 @@ TEST_F(EnsureSshdOptionTest, OperationNumericLt_NonCompliant)
 
 TEST_F(EnsureSshdOptionTest, OperationNumericGe_Compliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -361,7 +341,6 @@ TEST_F(EnsureSshdOptionTest, OperationNumericGe_Compliant)
 
 TEST_F(EnsureSshdOptionTest, OperationNumericGe_NonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -393,7 +372,6 @@ TEST_F(EnsureSshdOptionTest, NumericOperationRejectsSuffixButTrimsOutputWhitespa
     for (const auto& test : cases)
     {
         const auto output = "port 22\nmaxauthtries " + test.actual + "\n";
-        EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(output)));
         EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(output)));
         SshdOptionParams params;
         params.option = {{"maxauthtries"}};
@@ -433,7 +411,6 @@ TEST_F(EnsureSshdOptionTest, NumericOperatorBoundariesAndIndicators)
     for (const auto& test : cases)
     {
         const std::string output = "port 22\nmaxauthtries " + test.actual + "\n";
-        EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(output)));
         EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(output)));
         SshdOptionParams params;
         params.option = {{"maxauthtries"}};
@@ -464,7 +441,6 @@ TEST_F(EnsureSshdOptionTest, NumericOperationKeepsMissingAndInvalidValuePolicies
     params.option = {{"missingoption"}};
     params.value = "4";
     params.op = SshdOptionOperation::LessOrEqual;
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     IndicatorsTree missing;
     missing.Push("EnsureSshdOption");
@@ -477,7 +453,6 @@ TEST_F(EnsureSshdOptionTest, NumericOperationKeepsMissingAndInvalidValuePolicies
     params.option = {{"maxauthtries"}};
     params.value = "not-a-number";
     params.op = SshdOptionOperation::GreaterThan;
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     IndicatorsTree invalid;
     invalid.Push("EnsureSshdOption");
@@ -491,7 +466,6 @@ TEST_F(EnsureSshdOptionTest, NumericOperationKeepsMissingAndInvalidValuePolicies
 
 TEST_F(EnsureSshdOptionTest, MaxStartups_Compliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdSpecialOptionsOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdSpecialOptionsOutput)));
 
     SshdOptionParams params;
@@ -509,7 +483,6 @@ TEST_F(EnsureSshdOptionTest, MaxStartups_Compliant)
 
 TEST_F(EnsureSshdOptionTest, MaxStartups_NonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdSpecialOptionsOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdSpecialOptionsOutput)));
 
     SshdOptionParams params;
@@ -527,7 +500,6 @@ TEST_F(EnsureSshdOptionTest, MaxStartups_NonCompliant)
 
 TEST_F(EnsureSshdOptionTest, RekeyLimit_Compliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdSpecialOptionsOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdSpecialOptionsOutput)));
 
     SshdOptionParams params;
@@ -545,7 +517,6 @@ TEST_F(EnsureSshdOptionTest, RekeyLimit_Compliant)
 
 TEST_F(EnsureSshdOptionTest, RekeyLimit_NonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdSpecialOptionsOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdSpecialOptionsOutput)));
 
     SshdOptionParams params;
@@ -579,7 +550,6 @@ TEST_F(EnsureSshdOptionTest, DelimitedNumericLimitsRejectMalformedSuffixes)
     for (const auto& test : cases)
     {
         const auto output = "port 22\n" + test.option + " " + test.actual + "\n";
-        EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(output)));
         EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(output)));
         SshdOptionParams params;
         params.option = {{test.option}};
@@ -619,7 +589,6 @@ TEST_F(EnsureSshdOptionTest, DelimitedNumericLimitsRejectExtraFieldsAndTrailingD
     for (const auto& test : cases)
     {
         const auto output = "port 22\n" + test.option + " " + test.actual + "\n";
-        EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(output)));
         EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(output)));
         SshdOptionParams params;
         params.option = {{test.option}};
@@ -657,7 +626,6 @@ TEST_F(EnsureSshdOptionTest, DelimitedNumericLimitsRejectEmptyFields)
     for (const auto& test : cases)
     {
         const auto output = "port 22\n" + test.option + " " + test.actual + "\n";
-        EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(output)));
         EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(output)));
         SshdOptionParams params;
         params.option = {{test.option}};
@@ -686,7 +654,6 @@ TEST_F(EnsureSshdOptionTest, DelimitedNumericLimitsKeepShorterValues)
     for (const auto& test : cases)
     {
         const auto output = "port 22\n" + test.option + " " + test.actual + "\n";
-        EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(output)));
         EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(output)));
         SshdOptionParams params;
         params.option = {{test.option}};
@@ -718,7 +685,6 @@ TEST_F(EnsureSshdOptionTest, DelimitedNumericLimitsPreserveInvalidAndOverflowErr
     for (const auto& test : cases)
     {
         const auto output = "port 22\nmaxstartups " + test.actual + "\n";
-        EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(output)));
         EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(output)));
         SshdOptionParams params;
         params.option = {{"maxstartups"}};
@@ -739,7 +705,6 @@ TEST_F(EnsureSshdOptionTest, DelimitedNumericLimitsPreserveInvalidAndOverflowErr
 
 TEST_F(EnsureSshdOptionTest, NoOption_AllOptionsAbsent_Adapted)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -758,7 +723,6 @@ TEST_F(EnsureSshdOptionTest, NoOption_AllOptionsAbsent_Adapted)
 
 TEST_F(EnsureSshdOptionTest, NoOption_OptionPresentWithForbiddenValue_Adapted)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     // Original test expected NonCompliant when the value was present (since legacy NoOption treated presence of compliant value as violation)
@@ -776,7 +740,6 @@ TEST_F(EnsureSshdOptionTest, NoOption_OptionPresentWithForbiddenValue_Adapted)
 
 TEST_F(EnsureSshdOptionTest, NoOption_OptionPresentWithAllowedValue_Adapted)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     SshdOptionParams params;
     params.option = {{"maxauthtries"}};
@@ -832,9 +795,9 @@ static const char sshdConfigWithMatches[] =
     "Match Group admins\n"
     "Match Address 10.0.0.5/24\n"; // address truncated to 10.0.0.5
 
-static const char sshdMatchUserAliceCommand[] = "/usr/sbin/sshd -T -C user=alice";
-static const char sshdMatchGroupAdminsCommand[] = "/usr/sbin/sshd -T -C group=admins";
-static const char sshdMatchAddress10005Command[] = "/usr/sbin/sshd -T -C address=10.0.0.5";
+static const char sshdMatchUserAliceCommand[] = "exec '/usr/sbin/sshd' '-T' '-C' 'user=alice'";
+static const char sshdMatchGroupAdminsCommand[] = "exec '/usr/sbin/sshd' '-T' '-C' 'group=admins'";
+static const char sshdMatchAddress10005Command[] = "exec '/usr/sbin/sshd' '-T' '-C' 'address=10.0.0.5'";
 
 static const char sshdMatchOutputPermitRootLoginNo[] =
     "permitrootlogin no\n"
@@ -1037,11 +1000,11 @@ static const char sshdConfigWithAadMatchUser[] =
     "Port 22\n"
     "Match User *@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?    # Added by aadsshlogin installer\n";
 
-static const char sshdMatchUserAadFirstPatternCommand[] = "/usr/sbin/sshd -T -C user=*@*";
+static const char sshdMatchUserAadFirstPatternCommand[] = "exec '/usr/sbin/sshd' '-T' '-C' 'user=*@*'";
 static const char sshdMatchUserAadSecondPatternCommand[] =
-    "/usr/sbin/sshd -T -C user=\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
+    "exec '/usr/sbin/sshd' '-T' '-C' 'user=\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?'";
 static const char sshdMatchUserAadBrokenCommand[] =
-    "/usr/sbin/sshd -T -C user=*@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
+    "exec '/usr/sbin/sshd' '-T' '-C' 'user=*@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?'";
 
 TEST_F(EnsureSshdOptionTest, Match_UserPatternListWithComma_SplitsIntoOneContextPerPattern)
 {
@@ -1077,18 +1040,15 @@ TEST_F(EnsureSshdOptionTest, ReadExtraConfigs_AppendsExtraOptionsToSshdCommand)
     using ::testing::InSequence;
     InSequence seq;
 
-    // Mock sourcing of extra config files returning option flags
-    EXPECT_CALL(mContext, ExecuteShellCommand("source /etc/sysconfig/sshd 2>/dev/null && echo -n $OPTIONS"))
-        .WillOnce(Return(Result<std::string>("-oX")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(". /etc/sysconfig/sshd >/dev/null 2>&1 && { set -f; printf '%s\\n' $OPTIONS; }"))
+        .WillOnce(Return(Result<std::string>("-o\nBanner=/etc/ssh/issue;name\n")));
 
-    EXPECT_CALL(mContext, ExecuteShellCommand("source /etc/crypto-policies/back-ends/opensshserver.config 2>/dev/null && echo -n $CRYPTO_POLICY"))
-        .WillOnce(Return(Result<std::string>("-Y")));
+    EXPECT_CALL(mContext,
+        ExecuteShellCommand(". /etc/crypto-policies/back-ends/opensshserver.config >/dev/null 2>&1 && { set -f; printf '%s\\n' $CRYPTO_POLICY; }"))
+        .WillOnce(Return(Result<std::string>("-oCiphers=aes256-ctr\n")));
 
-    // Initial probe command with 2>&1 (to detect match group logic) should include aggregated extra config flags
-    EXPECT_CALL(mContext, ExecuteShellCommand("/usr/sbin/sshd -T -oX -Y 2>&1")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
-
-    // Final command (without 2>&1) to collect options also includes flags
-    EXPECT_CALL(mContext, ExecuteShellCommand("/usr/sbin/sshd -T -oX -Y")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("exec '/usr/sbin/sshd' '-T' '-o' 'Banner=/etc/ssh/issue;name' '-oCiphers=aes256-ctr'"))
+        .WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
     params.option = {{"permitrootlogin"}};
@@ -1105,7 +1065,6 @@ TEST_F(EnsureSshdOptionTest, ReadExtraConfigs_AppendsExtraOptionsToSshdCommand)
 
 TEST_F(EnsureSshdOptionTest, CaseInsensitive_UpperCaseValueRegexMatches)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -1120,7 +1079,6 @@ TEST_F(EnsureSshdOptionTest, CaseInsensitive_UpperCaseValueRegexMatches)
 
 TEST_F(EnsureSshdOptionTest, CaseInsensitive_MixedCaseRegexPatternMatches)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -1135,7 +1093,6 @@ TEST_F(EnsureSshdOptionTest, CaseInsensitive_MixedCaseRegexPatternMatches)
 
 TEST_F(EnsureSshdOptionTest, CaseInsensitive_FullUpperCaseRegexMatches)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -1150,7 +1107,6 @@ TEST_F(EnsureSshdOptionTest, CaseInsensitive_FullUpperCaseRegexMatches)
 
 TEST_F(EnsureSshdOptionTest, CaseInsensitive_MatchOp_MixedCaseCommaList)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -1167,7 +1123,6 @@ TEST_F(EnsureSshdOptionTest, CaseInsensitive_MatchOp_MixedCaseCommaList)
 
 TEST_F(EnsureSshdOptionTest, CaseInsensitive_NotMatchOp_UpperCaseForbiddenValue)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
@@ -1184,7 +1139,6 @@ TEST_F(EnsureSshdOptionTest, CaseInsensitive_NotMatchOp_UpperCaseForbiddenValue)
 
 TEST_F(EnsureSshdOptionTest, CaseInsensitive_NotMatchOp_UpperCaseNonMatchingPattern)
 {
-    EXPECT_CALL(mContext, ExecuteShellCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
     EXPECT_CALL(mContext, ExecuteShellCommand(sshdSimpleCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;

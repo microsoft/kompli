@@ -135,51 +135,48 @@ Result<std::vector<std::string>> GetAllMatches(ContextInterface& context)
 
     return allMatches;
 }
-Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& context, const std::string& extraConfig, const std::string& matchContext)
+Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& context, const std::vector<std::string>& extraOptions, const std::string& matchContext)
 {
-    std::string sshdCommand = "/usr/sbin/sshd -T";
-    if (!extraConfig.empty())
+    const auto executable = MakeShellEscapedPath("/usr/sbin/sshd");
+    if (!executable.HasValue())
     {
-        sshdCommand = sshdCommand + " " + extraConfig;
+        return executable.Error();
     }
 
+    std::vector<std::string> arguments{"-T"};
+    arguments.insert(arguments.end(), extraOptions.begin(), extraOptions.end());
     if (!matchContext.empty())
     {
-        sshdCommand = sshdCommand + " -C " + matchContext;
-    }
-    else
-    {
-        auto sshdTestOutput = context.ExecuteShellCommand(sshdCommand + " 2>&1");
-        if (!sshdTestOutput.HasValue())
-        {
-            return Error("Failed to execute sshd -T command: " + sshdTestOutput.Error().message, sshdTestOutput.Error().code);
-        }
-        if (sshdTestOutput.Value().find("match group") != std::string::npos || sshdTestOutput.Value().find("Match group") != std::string::npos)
-        {
-            auto hostname = context.ExecuteShellCommand("hostname");
-            if (!hostname.HasValue())
-            {
-                return Error("Failed to execute hostname command: " + hostname.Error().message, hostname.Error().code);
-            }
-
-            auto hostAddress = context.ExecuteShellCommand("hostname -I | cut -d ' ' -f1");
-            if (!hostAddress.HasValue())
-            {
-                return Error("Failed to get host address: " + hostAddress.Error().message, hostAddress.Error().code);
-            }
-            auto hostnameStr = hostname.Value();
-            auto hostAddrStr = hostAddress.Value();
-            hostnameStr.erase(hostnameStr.find_last_not_of(" \n\r\t") + 1);
-            hostAddrStr.erase(hostAddrStr.find_last_not_of(" \n\r\t") + 1);
-
-            sshdCommand = sshdCommand + " -C user=root -C host=" + EscapeForShell(hostnameStr) + " -C addr=" + EscapeForShell(hostAddrStr);
-        }
+        arguments.insert(arguments.end(), {"-C", matchContext});
     }
 
-    auto output = context.ExecuteShellCommand(sshdCommand);
+    auto output = context.ExecuteCommand(executable.Value(), arguments);
     if (!output.HasValue())
     {
-        return Error("Failed to execute " + sshdCommand + ": " + output.Error().message, output.Error().code);
+        return Error("Failed to execute sshd -T command: " + output.Error().message, output.Error().code);
+    }
+
+    if (matchContext.empty() && (output.Value().find("match group") != std::string::npos || output.Value().find("Match group") != std::string::npos))
+    {
+        const auto hostname = context.ExecuteShellCommand("hostname");
+        if (!hostname.HasValue())
+        {
+            return Error("Failed to execute hostname command: " + hostname.Error().message, hostname.Error().code);
+        }
+
+        const auto hostAddress = context.ExecuteShellCommand("hostname -I | cut -d ' ' -f1");
+        if (!hostAddress.HasValue())
+        {
+            return Error("Failed to get host address: " + hostAddress.Error().message, hostAddress.Error().code);
+        }
+
+        arguments.insert(arguments.end(),
+            {"-C", "user=root", "-C", "host=" + TrimWhiteSpaces(hostname.Value()), "-C", "addr=" + TrimWhiteSpaces(hostAddress.Value())});
+        output = context.ExecuteCommand(executable.Value(), arguments);
+        if (!output.HasValue())
+        {
+            return Error("Failed to execute sshd -T with a Match context: " + output.Error().message, output.Error().code);
+        }
     }
 
     auto configOutput = output.Value();
@@ -467,24 +464,32 @@ Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& i
         matchModes.emplace_back(); // regular (no Match context)
     }
 
-    std::string extraConfig;
+    std::vector<std::string> extraOptions;
     if (params.readExtraConfigs.HasValue() && params.readExtraConfigs.Value())
     {
-        auto result = context.ExecuteShellCommand("source /etc/sysconfig/sshd 2>/dev/null && echo -n $OPTIONS");
-        if (result.HasValue() && result.Value() != "")
+        // Vendor files are shell configuration; split their option lists once, without glob expansion.
+        for (const char* command : {". /etc/sysconfig/sshd >/dev/null 2>&1 && { set -f; printf '%s\\n' $OPTIONS; }",
+                 ". /etc/crypto-policies/back-ends/opensshserver.config >/dev/null 2>&1 && { set -f; printf '%s\\n' $CRYPTO_POLICY; }"})
         {
-            extraConfig += result.Value();
-        }
-        result = context.ExecuteShellCommand("source /etc/crypto-policies/back-ends/opensshserver.config 2>/dev/null && echo -n $CRYPTO_POLICY");
-        if (result.HasValue() && result.Value() != "")
-        {
-            extraConfig += " " + result.Value();
+            const auto result = context.ExecuteShellCommand(command);
+            if (result.HasValue())
+            {
+                std::istringstream lines(result.Value());
+                std::string argument;
+                while (std::getline(lines, argument))
+                {
+                    if (!argument.empty())
+                    {
+                        extraOptions.push_back(std::move(argument));
+                    }
+                }
+            }
         }
     }
 
     for (auto const& matchMode : matchModes)
     {
-        auto sshdConfig = GetSshdOptions(context, extraConfig, matchMode.ValueOr(""));
+        auto sshdConfig = GetSshdOptions(context, extraOptions, matchMode.ValueOr(""));
         if (!sshdConfig.HasValue())
         {
             // A failure to *evaluate* the sshd configuration (e.g. sshd -T could not run, or a

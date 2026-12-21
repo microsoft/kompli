@@ -3,6 +3,7 @@
 
 #include <AtomicFile.h>
 #include <StringTools.h>
+#include <SystemdCatConfig.h>
 #include <SystemdConfig.h>
 #include <TypedComparison.h>
 #include <algorithm>
@@ -45,8 +46,7 @@ Result<TypedComparisonOperation> MapNumericComparison(SystemdConfigValueOperator
 
 Result<bool> GetSystemdConfig(SystemdConfigMap_t& config, const std::string& filename, ContextInterface& context)
 {
-    auto escapedFilename = EscapeForShell(filename);
-    auto result = context.ExecuteShellCommand("/usr/bin/systemd-analyze cat-config \"" + escapedFilename + "\"");
+    auto result = SystemdCatConfig(filename, context);
     if (!result.HasValue())
     {
         OsConfigLogError(context.GetLogHandle(), "Failed to execute systemd-analyze command: %s", result.Error().message.c_str());

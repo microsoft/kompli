@@ -262,16 +262,17 @@ Result<Status> RemediateFilesystemMountOption(const FilesystemMountOptionParams&
     {
         if (Status::NonCompliant == CheckOptions(mtabEntries.Value()[params.mountpoint].options, optionsSet, optionsNotSet, indicators))
         {
-            // Security: Escape mountpoint to prevent command injection
-            // Note: test_mount is a fixed path from params (e.g., "/usr/bin/mount") validated by schema
-            std::string escapedMountpoint = EscapeForShell(params.mountpoint);
-            std::string command = context.GetSpecialFilePath("/sbin/mount") + " -o remount \"" + escapedMountpoint + "\"";
-            auto result = context.ExecuteShellCommand(command);
+            const auto executable = MakeShellEscapedPath(context.GetSpecialFilePath("/sbin/mount"));
+            if (!executable.HasValue())
+            {
+                return executable.Error();
+            }
+            auto result = context.ExecuteCommand(executable.Value(), {"-o", "remount", "--", params.mountpoint});
             if (!result.HasValue())
             {
                 return Error("Failed to remount " + params.mountpoint + ": " + result.Error().message, result.Error().code);
             }
-            indicators.Compliant("Remounted " + params.mountpoint + " with options: " + command);
+            indicators.Compliant("Remounted " + params.mountpoint + " with options: " + executable->Path() + " -o remount " + params.mountpoint);
         }
     }
 

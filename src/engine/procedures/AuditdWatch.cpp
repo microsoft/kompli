@@ -23,20 +23,12 @@ namespace
 const std::string watchKey = "kompli_watch";
 const std::string loaderCommand = "systemctl show auditd.service --property=ExecStartPost --value";
 
-bool IsLiteralWatchPath(const std::string& path)
-{
-    if (path.size() < 2 || path.size() > 96 || path.front() != '/')
-        return false;
-    const char* allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./";
-    if (path.find_first_not_of(allowed) != std::string::npos)
-        return false;
-    return path.find("/.") == std::string::npos && path.find("//") == std::string::npos;
-}
-
-Result<bool> ValidateWatch(const AuditdWatchParams& params)
+Result<ShellEscapedPath> ValidateWatch(const AuditdWatchParams& params)
 {
     static const std::regex permissionsPattern("^r?w?x?a?$");
-    if (!IsLiteralWatchPath(params.path))
+    auto path = MakeShellEscapedPath(params.path);
+    if (!path.HasValue() || params.path.size() < 2 || params.path.size() > 96 || params.path.front() != '/' ||
+        params.path.find("/.") != std::string::npos || params.path.find("//") != std::string::npos || params.path.find('+') != std::string::npos)
     {
         return Error("Audit watch requires a literal absolute path of at most 96 characters, without traversal or shell syntax", EINVAL);
     }
@@ -44,7 +36,7 @@ Result<bool> ValidateWatch(const AuditdWatchParams& params)
     {
         return Error("Audit watch permissions must be a nonempty subset in rwxa order", EINVAL);
     }
-    return true;
+    return path;
 }
 
 std::string ManagedPath(const AuditdWatchParams& params, ContextInterface& context)
@@ -331,9 +323,14 @@ Result<bool> CheckLoader(ContextInterface& context)
     return true;
 }
 
-std::string WatchCommand(const AuditdWatchParams& params, bool remove)
+Result<std::string> ExecuteWatchCommand(ContextInterface& context, const ShellEscapedPath& path, const std::string& permissions, bool remove)
 {
-    return "auditctl " + std::string(remove ? "-W '" : "-w '") + params.path + "' -p " + params.permissions + " -k " + watchKey;
+    const auto executable = MakeShellEscapedPath("auditctl");
+    if (!executable.HasValue())
+    {
+        return executable.Error();
+    }
+    return context.ExecuteCommand(executable.Value(), {remove ? "-W" : "-w", path.Path(), "-p", permissions, "-k", watchKey});
 }
 } // namespace
 
@@ -443,7 +440,7 @@ Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsT
         if (add)
         {
             attempted = true;
-            auto result = context.ExecuteShellCommand(WatchCommand(params, false));
+            auto result = ExecuteWatchCommand(context, valid.Value(), params.permissions, false);
             if (!result.HasValue())
             {
                 return result.Error();
@@ -471,7 +468,7 @@ Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsT
         }
         else if (HasWatch(current.Value(), params, true))
         {
-            auto removed = context.ExecuteShellCommand(WatchCommand(params, true));
+            auto removed = ExecuteWatchCommand(context, valid.Value(), params.permissions, true);
             if (!removed.HasValue())
             {
                 rollbackErrors += "runtime watch removal: " + removed.Error().message;

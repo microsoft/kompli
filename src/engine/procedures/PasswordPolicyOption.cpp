@@ -205,6 +205,11 @@ Result<bool> InspectPamFile(const std::string& path, const PasswordPolicyOptionP
     return found;
 }
 
+bool IsSupportedAuthselectProfile(const std::string& profile)
+{
+    return MakeShellEscapedPath(profile).HasValue() && profile.find_first_of(".+") == std::string::npos;
+}
+
 bool HasWord(const std::string& text, const std::string& word)
 {
     std::istringstream words(text);
@@ -335,7 +340,7 @@ Result<PamActivation> ActivatePam(const PasswordPolicyOptionParams& params, Cont
     }
     activation.originalSelection = TrimWhiteSpaces(current.Value());
     const auto profile = activation.originalSelection.substr(0, activation.originalSelection.find_first_of(" \t\r\n"));
-    if (profile.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/") != std::string::npos || profile.find("..") != std::string::npos)
+    if (!IsSupportedAuthselectProfile(profile))
     {
         return Error("Invalid authselect profile identifier", EINVAL);
     }
@@ -1330,7 +1335,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
         return Error("Existing authselect state cannot be read; refusing forced profile adoption", ENOTSUP);
     }
     const auto base = selection.substr(0, selection.find_first_of(" \t\r\n"));
-    if (base.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/") != std::string::npos || base.find("..") != std::string::npos)
+    if (!base.empty() && !IsSupportedAuthselectProfile(base))
     {
         return Error("Invalid existing authselect selection", EINVAL);
     }
@@ -2342,8 +2347,8 @@ Result<bool> EnsureFaillockRuntime(ManagedPolicyTransaction& transaction, const 
             directory = effective;
         }
     }
-    if (directory.empty() || directory[0] != '/' || directory.find("..") != std::string::npos ||
-        directory.find_first_not_of("/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos)
+    if (!MakeShellEscapedPath(directory).HasValue() || directory.front() != '/' || directory.find("..") != std::string::npos ||
+        directory.find('+') != std::string::npos)
     {
         return Error("Faillock requires one explicit, safe absolute tally directory", ENOTSUP);
     }

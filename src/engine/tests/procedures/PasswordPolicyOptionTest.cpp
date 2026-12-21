@@ -907,7 +907,7 @@ TEST_F(PasswordPolicyOptionTest, ManagedSelectionSurfacesVendorRollbackFailureAn
     selectFails = rollbackFails = true;
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
-    EXPECT_NE(result.Error().message.find("rollback failed"), std::string::npos);
+    EXPECT_NE(result.Error().message.find("rollback failed"), std::string::npos) << result.Error().message;
     EXPECT_EQ(bytes, Read(database).Value());
     EXPECT_EQ(Read(pamDirectory + "/system-auth").Value(), initialStack);
 }

@@ -23,7 +23,27 @@ For engine commands that do not require shell syntax, use `ExecuteCommand` with
 a `ShellEscapedPath` from `MakeShellEscapedPath` and pass each argument
 separately. The path factory validates shell syntax, not filesystem trust.
 Reserve `ExecuteShellCommand` for intentional shell syntax such as pipelines
-and redirections; do not concatenate unquoted data into scripts.
+and redirections, and for existing shell commands not yet migrated. Do not
+concatenate unquoted data into scripts.
+
+The shared path check replaces procedure-local shell handling as follows:
+
+- **AuditdWatch:** the factory replaces the path character allowlist. Absolute
+  paths, the length limit, and component restrictions still protect the
+  persistent audit rule format.
+- **PasswordPolicyOption:** the factory replaces duplicate character checks on
+  authselect profile paths and the faillock tally directory. Profile naming
+  restrictions and checks for absolute paths, traversal, and trusted ancestors
+  still apply independently.
+- **SystemdConfig and Lua systemd queries:** both use the same validated
+  `cat-config` helper instead of separately escaping the filename.
+- **AideAttributes and FilesystemMountOption:** validate the executable and
+  pass file or mount names as separate arguments. Shell syntax restrictions
+  on the executable need not restrict filenames passed as data.
+- **SshdOption:** validate the executable and pass vendor flags and Match
+  values as separate arguments instead of escaping and reparsing a command.
+  Sourcing vendor configuration files and the address lookup pipeline still
+  require the shell.
 
 # 2. Overall kompli Architecture
 

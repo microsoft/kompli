@@ -193,10 +193,8 @@ TEST_F(EnsureFilesystemOptionTest, RemediateFilesystemMountOption)
     mContext.SetSpecialFilePath("/etc/mtab", mtabFile);
     params.optionsSet = {{"rw", "noatime"}};
     params.optionsNotSet = {{"relatime"}};
-    mContext.SetSpecialFilePath("/sbin/mount", "touch " + dir + " /remounted;/bin/true ");
-
-    EXPECT_CALL(mContext, ExecuteShellCommand("touch " + dir + " /remounted;/bin/true  -o remount \"/home\""))
-        .WillOnce(Return(Result<std::string>("")));
+    mContext.SetSpecialFilePath("/sbin/mount", "/bin/true");
+    EXPECT_CALL(mContext, ExecuteShellCommand("exec '/bin/true' '-o' 'remount' '--' '/home'")).WillOnce(Return(Result<std::string>("")));
 
     auto result = RemediateFilesystemMountOption(params, indicators, mContext);
     ASSERT_TRUE(result.HasValue());

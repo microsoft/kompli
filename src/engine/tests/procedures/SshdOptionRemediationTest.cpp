@@ -70,7 +70,7 @@ protected:
     Result<std::string> Execute(const std::string& command)
     {
         commands.push_back(command);
-        if (command == "/usr/sbin/sshd -T" || command == "/usr/sbin/sshd -T 2>&1")
+        if (command == "exec '/usr/sbin/sshd' '-T'")
         {
             const auto prefix =
                 "# kompli: explicit global SSH option\n" + params.option.items.front() + " " + params.remediationValue.ValueOr("") + "\n";

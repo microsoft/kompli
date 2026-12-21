@@ -32,8 +32,8 @@ protected:
     std::string dependencyAfter = "auditd.service system.slice";
     std::string dependencyCommand = "{ path=/usr/sbin/augenrules ; argv[]=/usr/sbin/augenrules --load ; ignore_errors=no ; }\n";
     const std::string line = "-w /etc/sudoers -p wa -k kompli_watch\n";
-    const std::string add = "auditctl -w '/etc/sudoers' -p wa -k kompli_watch";
-    const std::string remove = "auditctl -W '/etc/sudoers' -p wa -k kompli_watch";
+    const std::string add = "exec 'auditctl' '-w' '/etc/sudoers' '-p' 'wa' '-k' 'kompli_watch'";
+    const std::string remove = "exec 'auditctl' '-W' '/etc/sudoers' '-p' 'wa' '-k' 'kompli_watch'";
     const std::string loaderCommand = "systemctl show auditd.service --property=ExecStartPost --value";
     int additions = 0;
     int removals = 0;

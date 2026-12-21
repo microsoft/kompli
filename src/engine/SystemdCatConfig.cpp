@@ -1,21 +1,22 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-#include <StringTools.h>
 #include <SystemdCatConfig.h>
 
 namespace Kompli
 {
 Result<std::string> SystemdCatConfig(const std::string& filename, ContextInterface& context)
 {
-    // Security: Escape filename to prevent command injection
-    auto escapedFilename = EscapeForShell(filename);
-    auto result = context.ExecuteShellCommand("systemd-analyze cat-config \"" + escapedFilename + "\"");
-    if (!result.HasValue())
+    const auto file = MakeShellEscapedPath(filename);
+    if (!file.HasValue())
     {
-        return result;
+        return file.Error();
     }
-
-    return result.Value();
+    const auto executable = MakeShellEscapedPath("/usr/bin/systemd-analyze");
+    if (!executable.HasValue())
+    {
+        return executable.Error();
+    }
+    return context.ExecuteCommand(executable.Value(), {"cat-config", file->Path()});
 }
 }; // namespace Kompli

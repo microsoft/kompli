@@ -34,7 +34,7 @@ std::string QueryCommand(const AideAttributesParams& params)
     {
         return "";
     }
-    return "aide --config \"" + EscapeForShell(params.configPath) + "\" -p \"f:" + EscapeForShell(canonical.get()) + "\"";
+    return "exec 'aide' '--config' '" + params.configPath + "' '-p' 'f:" + canonical.get() + "'";
 }
 } // anonymous namespace
 
@@ -52,9 +52,8 @@ protected:
         params.configPath = "/etc/aide/aide.conf";
         params.filename = "/proc/self/exe";
         params.attributes = "p+i+n+u+g+s+b+acl+xattrs+sha512";
-        std::unique_ptr<char, decltype(&free)> canonical(realpath(params.filename.c_str(), nullptr), &free);
-        ASSERT_NE(canonical, nullptr);
-        command = "aide --config \"/etc/aide/aide.conf\" -p \"f:" + EscapeForShell(canonical.get()) + "\"";
+        command = QueryCommand(params);
+        ASSERT_FALSE(command.empty());
     }
 };
 
@@ -117,7 +116,7 @@ TEST_F(AideAttributesTest, ExecutableFailureCannotBeHiddenByMatchingOutput)
     std::ofstream(selected).close();
     ASSERT_EQ(symlink(selected.c_str(), link.c_str()), 0);
     params.filename = link;
-    command = "aide --config \"/etc/aide/aide.conf\" -p \"f:" + EscapeForShell(selected) + "\"";
+    command = "exec 'aide' '--config' '/etc/aide/aide.conf' '-p' 'f:" + selected + "'";
     CommonContext realContext(nullptr, directory);
     for (const int exitCode : {0, 1})
     {
@@ -159,10 +158,10 @@ TEST_F(AideAttributesTest, RejectInvalidArguments)
     EXPECT_EQ(result.Error().code, EINVAL);
 }
 
-TEST_F(AideAttributesTest, EscapeConfigPath)
+TEST_F(AideAttributesTest, PassesConfigPathLiterally)
 {
     params.configPath = "/tmp/aide \"$(id)`id`\\.conf";
-    command.replace(command.find("/etc/aide/aide.conf"), std::string("/etc/aide/aide.conf").size(), "/tmp/aide \\\"\\$(id)\\`id\\`\\\\.conf");
+    command = QueryCommand(params);
     EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>("p+i+n+u+g+s+b+acl+xattrs+sha512")));
     auto result = AuditAideAttributes(params, indicators, context);
     ASSERT_TRUE(result.HasValue());
