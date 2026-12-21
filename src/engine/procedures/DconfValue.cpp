@@ -32,7 +32,7 @@ Result<Status> AuditDconfValue(const DconfValueParams& params, IndicatorsTree& i
         return mapped.Error();
     }
 
-    Result<std::string> dconfRead = context.ExecuteCommand("dconf read \"" + key + "\"");
+    Result<std::string> dconfRead = context.ExecuteShellCommand("dconf read \"" + key + "\"");
     if (!dconfRead.HasValue())
     {
         return Error("Failed to execute dconf read " + key + " error: " + dconfRead.Error().message, dconfRead.Error().code);
@@ -79,7 +79,7 @@ Result<Status> RemediateDconfValue(const DconfValueParams& params, IndicatorsTre
 
     const auto key = EscapeForShell(params.key);
     const auto value = EscapeForShell(params.value);
-    auto write = context.ExecuteCommand("dconf write \"" + key + "\" \"" + value + "\"");
+    auto write = context.ExecuteShellCommand("dconf write \"" + key + "\" \"" + value + "\"");
     if (!write.HasValue())
     {
         return Error("Failed to execute dconf write " + params.key + ": " + write.Error().message, write.Error().code);

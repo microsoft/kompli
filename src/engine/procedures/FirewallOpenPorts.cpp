@@ -17,7 +17,7 @@ Result<Status> AuditIptablesOpenPorts(IndicatorsTree& indicators, ContextInterfa
         return result.Error();
     }
     const auto& openPorts = result.Value();
-    auto iptResult = context.ExecuteCommand("iptables -L INPUT -v -n");
+    auto iptResult = context.ExecuteShellCommand("iptables -L INPUT -v -n");
     if (!iptResult.HasValue())
     {
         return indicators.NonCompliant("Failed to execute iptables command: " + iptResult.Error().message);
@@ -41,7 +41,7 @@ Result<Status> AuditIp6tablesOpenPorts(IndicatorsTree& indicators, ContextInterf
         return result.Error();
     }
     const auto& openPorts = result.Value();
-    auto iptResult = context.ExecuteCommand("ip6tables -L INPUT -v -n");
+    auto iptResult = context.ExecuteShellCommand("ip6tables -L INPUT -v -n");
     if (!iptResult.HasValue())
     {
         return indicators.NonCompliant("Failed to execute ip6tables command: " + iptResult.Error().message);
@@ -65,7 +65,7 @@ Result<Status> AuditUfwOpenPorts(IndicatorsTree& indicators, ContextInterface& c
         return result.Error();
     }
     const auto& openPorts = result.Value();
-    auto ufwResult = context.ExecuteCommand("ufw status verbose");
+    auto ufwResult = context.ExecuteShellCommand("ufw status verbose");
     if (!ufwResult.HasValue())
     {
         return indicators.NonCompliant("Failed to execute ufw command: " + ufwResult.Error().message);

@@ -54,7 +54,7 @@ TEST_F(AuditdRulesCheckTest, InvalidSearchRegexReturnsErrorBeforeInspectingRules
 {
     AuditdRulesParams params;
     params.searchItem = "(";
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::_)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::_)).Times(0);
 
     auto result = AuditAuditdRules(params, indicators, mContext);
     ASSERT_FALSE(result.HasValue());
@@ -66,7 +66,7 @@ TEST_F(AuditdRulesCheckTest, ForwardReferenceReturnsErrorInsteadOfNoncompliance)
 {
     AuditdRulesParams params;
     params.searchItem = R"(^(?!(\2))(a)(b)$)";
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::_)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::_)).Times(0);
 
     auto result = AuditAuditdRules(params, indicators, mContext);
     ASSERT_FALSE(result.HasValue());
@@ -99,7 +99,7 @@ TEST_F(AuditdRulesCheckTest, InvalidExcludeOptionsRegexReturnsError)
 // Test auditctl -l command fails
 TEST_F(AuditdRulesCheckTest, AuditctlCommandFails)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));
 
     AuditdRulesParams params;
     params.searchItem = "-w /etc/sudoers";
@@ -114,7 +114,7 @@ TEST_F(AuditdRulesCheckTest, AuditctlCommandFails)
 TEST_F(AuditdRulesCheckTest, OverridePathWithMatchingFileRuleIsCompliant)
 {
     // Running config has matching rule
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /etc/sudoers -p wa\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /etc/sudoers -p wa\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -157,7 +157,7 @@ TEST_F(AuditdRulesCheckTest, TimeChangeSyscallsAcceptAnyNonemptyKey)
     {
         SCOPED_TRACE(entry.first);
         WriteFile(filename, entry.first);
-        EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(entry.first)));
+        EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(entry.first)));
         const auto result = AuditAuditdRules(params, indicators, mContext);
         EXPECT_TRUE(result.HasValue());
         if (result.HasValue())
@@ -193,7 +193,7 @@ TEST_F(AuditdRulesCheckTest, SyscallFieldLayoutUsesRuntimeUidMin)
         SCOPED_TRACE(entry.first);
         const std::string rule = "-a always,exit -F arch=b64 -S execve,init_module " + entry.first + "\n";
         WriteFile(filename, rule);
-        EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rule)));
+        EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rule)));
         const auto result = AuditAuditdRules(params, indicators, mContext);
         ASSERT_TRUE(result.HasValue());
         EXPECT_EQ(entry.second, result.Value());
@@ -211,7 +211,7 @@ TEST_F(AuditdRulesCheckTest, OversizedLoginDefsDoesNotUseDefaultUidMin)
     const std::string rule = "-a always,exit -F arch=b64 -S init_module -F auid>=1000 -k audit-key\n";
     WriteFile(directory + "/audit.rules", rule);
     mContext.SetSpecialFilePath("/etc/audit/rules.d", directory);
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).Times(testing::AnyNumber()).WillRepeatedly(Return(Result<std::string>(rule)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).Times(testing::AnyNumber()).WillRepeatedly(Return(Result<std::string>(rule)));
 
     AuditdRulesParams params;
     params.searchItem = "-S init_module";
@@ -235,7 +235,7 @@ TEST_F(AuditdRulesCheckTest, CorruptedUidMinKeyDoesNotUseDefaultUidMin)
     const std::string rule = "-a always,exit -F arch=b64 -S init_module -F auid>=1000 -k audit-key\n";
     WriteFile(directory + "/audit.rules", rule);
     mContext.SetSpecialFilePath("/etc/audit/rules.d", directory);
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).Times(testing::AnyNumber()).WillRepeatedly(Return(Result<std::string>(rule)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).Times(testing::AnyNumber()).WillRepeatedly(Return(Result<std::string>(rule)));
 
     AuditdRulesParams params;
     params.searchItem = "-S init_module";
@@ -286,7 +286,7 @@ TEST_F(AuditdRulesCheckTest, InvalidLoginDefsSyntaxDoesNotUseDefaultUidMin)
     const std::string rule = "-a always,exit -F arch=b64 -S init_module -F auid>=1000 -k audit-key\n";
     WriteFile(directory + "/audit.rules", rule);
     mContext.SetSpecialFilePath("/etc/audit/rules.d", directory);
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).Times(testing::AnyNumber()).WillRepeatedly(Return(Result<std::string>(rule)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).Times(testing::AnyNumber()).WillRepeatedly(Return(Result<std::string>(rule)));
 
     AuditdRulesParams params;
     params.searchItem = "-S init_module";
@@ -307,7 +307,7 @@ TEST_F(AuditdRulesCheckTest, RequiredLoginDefsReadFailureDoesNotUseDefaultUidMin
     const std::string rule = "-a always,exit -F arch=b64 -S init_module -F auid>=1000 -k audit-key\n";
     WriteFile(directory + "/audit.rules", rule);
     mContext.SetSpecialFilePath("/etc/audit/rules.d", directory);
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).Times(testing::AnyNumber()).WillRepeatedly(Return(Result<std::string>(rule)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).Times(testing::AnyNumber()).WillRepeatedly(Return(Result<std::string>(rule)));
 
     AuditdRulesParams params;
     params.searchItem = "-S init_module";
@@ -335,7 +335,7 @@ TEST_F(AuditdRulesCheckTest, MissingLoginDefsStillUsesExistingDefault)
     const std::string rule = "-a always,exit -F arch=b64 -S init_module -F auid>=1000 -k audit-key\n";
     WriteFile(directory + "/audit.rules", rule);
     mContext.SetSpecialFilePath("/etc/audit/rules.d", directory);
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rule)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rule)));
 
     AuditdRulesParams params;
     params.searchItem = "-S init_module";
@@ -348,7 +348,7 @@ TEST_F(AuditdRulesCheckTest, MissingLoginDefsStillUsesExistingDefault)
 // Test: override path where running has rule but files do not -> NonCompliant
 TEST_F(AuditdRulesCheckTest, OverridePathMissingFileRuleIsNonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /etc/sudoers -p wa\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /etc/sudoers -p wa\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -369,7 +369,7 @@ TEST_F(AuditdRulesCheckTest, OverridePathMissingFileRuleIsNonCompliant)
 // Test: invalid override path returns NonCompliant when directory cannot be opened
 TEST_F(AuditdRulesCheckTest, InvalidOverridePathReturnsNonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
     mContext.SetSpecialFilePath("/etc/audit/rules.d", "/does/not/exist");
 
     AuditdRulesParams params;
@@ -384,7 +384,7 @@ TEST_F(AuditdRulesCheckTest, InvalidOverridePathReturnsNonCompliant)
 // Test: syscall search compliant when both running and files match
 TEST_F(AuditdRulesCheckTest, SyscallSearchCompliantWithOverridePath)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l"))
         .WillOnce(Return(Result<std::string>(std::string("-S chattr,mount -F arch=b64 -a always,exit -F auid>=1000 -F auid!=4294967295\n"))));
 
     std::string dir = MakeTempDir();
@@ -419,7 +419,7 @@ TEST_F(AuditdRulesCheckTest, SyscallSuppressionRespectsFirstMatchingRule)
         for (bool filesSuppressed : {false, true})
         {
             SCOPED_TRACE(::testing::Message() << "running suppressed=" << runningSuppressed << ", files suppressed=" << filesSuppressed);
-            EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(runningSuppressed ? suppressing + auditing : auditing + suppressing)));
+            EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(runningSuppressed ? suppressing + auditing : auditing + suppressing)));
             WriteFile(file, filesSuppressed ? suppressing + auditing : auditing + suppressing);
             IndicatorsTree caseIndicators;
             caseIndicators.Push("AuditdRulesCheck");
@@ -435,7 +435,7 @@ TEST_F(AuditdRulesCheckTest, AdditionalAuditingRuleDoesNotInvalidateCompliantRul
     const std::string rules =
         "-a always,exit -F arch=b64 -S init_module -F auid>=1000 -F auid!=unset\n"
         "-a always,exit -F arch=b64 -S execve,init_module -F auid!=unset\n";
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -474,7 +474,7 @@ TEST_F(AuditdRulesCheckTest, PersistentRulesUseNaturalOrderAndPrependActions)
         {
             WriteFile(lateFile, "-A never,exit -F arch=b64 -S execve\n");
         }
-        EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(auditing)));
+        EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(auditing)));
         auto result = AuditAuditdRules(params, indicators, mContext);
         ASSERT_TRUE(result.HasValue());
         EXPECT_EQ(result.Value(), prepend ? Status::NonCompliant : Status::Compliant);
@@ -487,7 +487,7 @@ TEST_F(AuditdRulesCheckTest, EarlierDisjointSuppressionDoesNotInvalidateRule)
         "-a never,exit -F arch=b32 -S open -F exit=-EACCES\n"
         "-a never,exit -F arch=b64 -S open -F exit=-EPERM\n"
         "-a always,exit -F arch=b64 -S open -F exit=-EACCES\n";
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
     std::string file = dir + "/access.rules";
@@ -506,7 +506,7 @@ TEST_F(AuditdRulesCheckTest, SyscallPrefixDoesNotMatchLongerSyscall)
     const std::string rules =
         "-a always,exit -F arch=b64 -S create_module -F auid>=1000 -F auid!=unset\n"
         "-a always,exit -F arch=b64 -S creat -F exit=-EACCES -F auid>=1000 -F auid!=unset\n";
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -527,7 +527,7 @@ TEST_F(AuditdRulesCheckTest, SyscallPrefixDoesNotMatchLongerSyscall)
 TEST_F(AuditdRulesCheckTest, HighBitSyscallSuffixDoesNotSatisfyExactToken)
 {
     const std::string rules = "-a always,exit -F arch=b64 -S unlink\x80 -F auid>=1000 -F auid!=unset\n";
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -550,7 +550,7 @@ TEST_F(AuditdRulesCheckTest, SyscallMatchesTabAndEndOfLineBoundaries)
     const std::vector<std::string> ruleVariants = {"-a always,exit -F arch=b64 -S unlink\t-k deletion\n", "-a always,exit -F arch=b64 -S unlink\n"};
     for (const auto& rules : ruleVariants)
     {
-        EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
+        EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
 
         std::string dir = MakeTempDir();
         ASSERT_FALSE(dir.empty());
@@ -574,7 +574,7 @@ TEST_F(AuditdRulesCheckTest, ParallelArchAndExitVariantsDoNotInvalidateRule)
     const std::string rules =
         "-a always,exit -F arch=b64 -S open -F exit=-EPERM -F auid>=1000 -F auid!=unset\n"
         "-a always,exit -F arch=b32 -S open -F exit=-EACCES -F auid>=1000 -F auid!=unset\n";
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -595,7 +595,7 @@ TEST_F(AuditdRulesCheckTest, ParallelArchAndExitVariantsDoNotInvalidateRule)
 TEST_F(AuditdRulesCheckTest, SyscallListWithLongerSuffixStillMatchesExactToken)
 {
     const std::string rules = "-a always,exit -F arch=b64 -S unlink,unlinkat,rename,renameat -F auid>=1000 -F auid!=unset\n";
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -616,7 +616,7 @@ TEST_F(AuditdRulesCheckTest, SyscallListWithLongerSuffixStillMatchesExactToken)
 TEST_F(AuditdRulesCheckTest, LongerSyscallAloneDoesNotSatisfyExactToken)
 {
     const std::string rules = "-a always,exit -F arch=b64 -S unlinkat,renameat -F auid>=1000 -F auid!=unset\n";
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(rules)));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -637,7 +637,7 @@ TEST_F(AuditdRulesCheckTest, LongerSyscallAloneDoesNotSatisfyExactToken)
 // Test: syscall search non-compliant when files missing required rule
 TEST_F(AuditdRulesCheckTest, SyscallSearchFilesMissingIsNonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l"))
         .WillOnce(Return(Result<std::string>(std::string("-S mount -F arch=b64 -a always,exit -F auid>=1000 -F auid!=4294967295\n"))));
 
     std::string dir = MakeTempDir();
@@ -659,7 +659,7 @@ TEST_F(AuditdRulesCheckTest, SyscallSearchFilesMissingIsNonCompliant)
 // Test: multi-syscall search where one missing in files -> NonCompliant
 TEST_F(AuditdRulesCheckTest, MultiSyscallOneMissingInFilesIsNonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l"))
         .WillOnce(Return(Result<std::string>(std::string("-S mount -F arch=b64 -a always,exit -F auid>=1000 -F auid!=4294967295\n"
                                                          "-S umount -F arch=b64 -a always,exit -F auid>=1000 -F auid!=4294967295\n"))));
 
@@ -683,7 +683,8 @@ TEST_F(AuditdRulesCheckTest, MultiSyscallOneMissingInFilesIsNonCompliant)
 // Test: excludeOptions causes matching rules to be ignored leading to NonCompliant
 TEST_F(AuditdRulesCheckTest, ExcludeOptionsSkipsMatchingRules)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /var/log/secure -p wa -k badkey\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l"))
+        .WillOnce(Return(Result<std::string>(std::string("-w /var/log/secure -p wa -k badkey\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -705,11 +706,11 @@ TEST_F(AuditdRulesCheckTest, ExcludeOptionsSkipsMatchingRules)
 // Test: SUDOLOGFILE resolved via sudoers with quotes, compliant when both present
 TEST_F(AuditdRulesCheckTest, SudoLogfileCompliantWithOverridePath)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("grep -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers 2>/dev/null | tail -1"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("grep -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers 2>/dev/null | tail -1"))
         .WillOnce(Return(Result<std::string>(std::string("Defaults logfile=\"/var/log/sudo/test.log\"\n"))));
-    EXPECT_CALL(mContext, ExecuteCommand("grep -h -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers.d/* 2>/dev/null | tail -1"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("grep -h -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers.d/* 2>/dev/null | tail -1"))
         .WillRepeatedly(Return(Result<std::string>(std::string(""))));
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /var/log/sudo/test.log -p wa\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /var/log/sudo/test.log -p wa\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -730,11 +731,11 @@ TEST_F(AuditdRulesCheckTest, SudoLogfileCompliantWithOverridePath)
 // Test: SUDOLOGFILE non-compliant when file rule missing
 TEST_F(AuditdRulesCheckTest, SudoLogfileFilesMissingIsNonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("grep -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers 2>/dev/null | tail -1"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("grep -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers 2>/dev/null | tail -1"))
         .WillOnce(Return(Result<std::string>(std::string("Defaults logfile=/var/log/audit/sudolog-test.log\n"))));
-    EXPECT_CALL(mContext, ExecuteCommand("grep -h -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers.d/* 2>/dev/null | tail -1"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("grep -h -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers.d/* 2>/dev/null | tail -1"))
         .WillRepeatedly(Return(Result<std::string>(std::string(""))));
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l"))
         .WillOnce(Return(Result<std::string>(std::string("-w /var/log/audit/sudolog-test.log -p wa\n"))));
 
     std::string dir = MakeTempDir();
@@ -756,7 +757,7 @@ TEST_F(AuditdRulesCheckTest, SudoLogfileFilesMissingIsNonCompliant)
 // Test: immutable rule (-e 2) compliant when present in files
 TEST_F(AuditdRulesCheckTest, ImmutableRuleCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -777,7 +778,7 @@ TEST_F(AuditdRulesCheckTest, ImmutableRuleCompliant)
 // Test: immutable rule (-e 2) non-compliant when missing in files
 TEST_F(AuditdRulesCheckTest, ImmutableRuleMissingIsNonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -798,7 +799,7 @@ TEST_F(AuditdRulesCheckTest, ImmutableRuleMissingIsNonCompliant)
 // Test: running rule present but missing required options -> NonCompliant even if files have proper rule
 TEST_F(AuditdRulesCheckTest, RunningRuleMissingRequiredOptionsIsNonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /etc/sudoers -p w\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("-w /etc/sudoers -p w\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -819,7 +820,7 @@ TEST_F(AuditdRulesCheckTest, RunningRuleMissingRequiredOptionsIsNonCompliant)
 // Test: running rules empty but files contain matching rule -> NonCompliant (running checked first)
 TEST_F(AuditdRulesCheckTest, RunningRulesEmptyButFileMatchesIsNonCompliant)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());
@@ -840,11 +841,11 @@ TEST_F(AuditdRulesCheckTest, RunningRulesEmptyButFileMatchesIsNonCompliant)
 // Test: SUDOLOGFILE not found in sudoers or sudoers.d -> returns NonCompliant
 TEST_F(AuditdRulesCheckTest, SudoLogfileNotFoundReturnsFailure)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("grep -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers 2>/dev/null | tail -1"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("grep -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers 2>/dev/null | tail -1"))
         .WillOnce(Return(Result<std::string>(std::string(""))));
-    EXPECT_CALL(mContext, ExecuteCommand("grep -h -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers.d/* 2>/dev/null | tail -1"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("grep -h -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers.d/* 2>/dev/null | tail -1"))
         .WillOnce(Return(Result<std::string>(std::string(""))));
-    EXPECT_CALL(mContext, ExecuteCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("auditctl -l")).WillOnce(Return(Result<std::string>(std::string("No rules\n"))));
 
     std::string dir = MakeTempDir();
     ASSERT_FALSE(dir.empty());

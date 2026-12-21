@@ -62,7 +62,7 @@ TEST_F(AideAttributesTest, EffectiveAttributes)
 {
     for (const auto& output : {"p+i+n+u+g+s+b+acl+xattrs+sha512\n", "p i n u g s b acl xattrs sha512 sha256\n"})
     {
-        EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(Return(Result<std::string>(output)));
+        EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>(output)));
         auto result = AuditAideAttributes(params, indicators, context);
         ASSERT_TRUE(result.HasValue());
         EXPECT_EQ(result.Value(), Status::Compliant);
@@ -74,7 +74,7 @@ TEST_F(AideAttributesTest, MissingOrPartialAttributes)
     for (const auto& output : {"", "p+i+n+u+g+s+b+acl+xattrs\n", "p+i+n+u+g+s+b+acl+xattrs+sha512extra\n", "p+i+n+u+g+s+b+acl+xattrs-sha512\n",
              "p+i+n+u+g+s+b+acl+xattrs\nsha512\n"})
     {
-        EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(Return(Result<std::string>(output)));
+        EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>(output)));
         auto result = AuditAideAttributes(params, indicators, context);
         ASSERT_TRUE(result.HasValue());
         EXPECT_EQ(result.Value(), Status::NonCompliant);
@@ -83,7 +83,7 @@ TEST_F(AideAttributesTest, MissingOrPartialAttributes)
 
 TEST_F(AideAttributesTest, QueryFailure)
 {
-    EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(Return(Result<std::string>(Error("AIDE failed", 1))));
+    EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>(Error("AIDE failed", 1))));
     auto result = AuditAideAttributes(params, indicators, context);
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value(), Status::NonCompliant);
@@ -97,7 +97,7 @@ TEST_F(AideAttributesTest, EveryAttributeIsRequired)
     {
         std::string output = params.attributes;
         output.replace(output.find(attribute), attribute.size(), "omitted");
-        EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(Return(Result<std::string>(output)));
+        EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>(output)));
         auto result = AuditAideAttributes(params, indicators, context);
         ASSERT_TRUE(result.HasValue());
         EXPECT_EQ(result.Value(), Status::NonCompliant) << attribute;
@@ -126,8 +126,8 @@ TEST_F(AideAttributesTest, ExecutableFailureCannotBeHiddenByMatchingOutput)
             script << "#!/bin/sh\nprintf '%s\\n' 'p+i+n+u+g+s+b+acl+xattrs+sha512'\nexit " << exitCode << "\n";
         }
         ASSERT_EQ(chmod(executable.c_str(), 0700), 0);
-        EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(::testing::Invoke([&](const std::string& query) {
-            return realContext.ExecuteCommand("PATH=\"" + EscapeForShell(directory) + "\" " + query);
+        EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(::testing::Invoke([&](const std::string& query) {
+            return realContext.ExecuteShellCommand("PATH=\"" + EscapeForShell(directory) + "\" " + query);
         }));
         auto result = AuditAideAttributes(params, indicators, context);
         ASSERT_TRUE(result.HasValue());
@@ -163,7 +163,7 @@ TEST_F(AideAttributesTest, EscapeConfigPath)
 {
     params.configPath = "/tmp/aide \"$(id)`id`\\.conf";
     command.replace(command.find("/etc/aide/aide.conf"), std::string("/etc/aide/aide.conf").size(), "/tmp/aide \\\"\\$(id)\\`id\\`\\\\.conf");
-    EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(Return(Result<std::string>("p+i+n+u+g+s+b+acl+xattrs+sha512")));
+    EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>("p+i+n+u+g+s+b+acl+xattrs+sha512")));
     auto result = AuditAideAttributes(params, indicators, context);
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value(), Status::Compliant);
@@ -174,7 +174,7 @@ TEST_F(AideAttributesTest, RemediateAddsValidatedExactFileRule)
     params.configPath = context.MakeTempfile("# existing configuration\n", ".conf");
     params.filename = context.MakeTempfile("protected", ".tool");
     command = QueryCommand(params);
-    EXPECT_CALL(context, ExecuteCommand(command))
+    EXPECT_CALL(context, ExecuteShellCommand(command))
         .WillOnce(Return(Result<std::string>("p+i+n+u+g+s+b+acl+xattrs\n")))
         .WillOnce(Return(Result<std::string>(params.attributes + "\n")));
     EXPECT_CALL(context, GetFileContents(params.configPath)).WillOnce(::testing::Invoke([this](const std::string&) {
@@ -196,7 +196,7 @@ TEST_F(AideAttributesTest, RemediateCompliantConfigurationIsNoOp)
     params.configPath = context.MakeTempfile("# existing configuration\n", ".conf");
     params.filename = context.MakeTempfile("protected", ".tool");
     command = QueryCommand(params);
-    EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(Return(Result<std::string>(params.attributes + "\n")));
+    EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>(params.attributes + "\n")));
     struct stat before;
     ASSERT_EQ(stat(params.configPath.c_str(), &before), 0);
 
@@ -215,7 +215,7 @@ TEST_F(AideAttributesTest, RemediateRollsBackFailedValidation)
     params.configPath = context.MakeTempfile(original, ".conf");
     params.filename = context.MakeTempfile("protected", ".tool");
     command = QueryCommand(params);
-    EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(Return(Result<std::string>(""))).WillOnce(Return(Result<std::string>("p+i+n\n")));
+    EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>(""))).WillOnce(Return(Result<std::string>("p+i+n\n")));
     EXPECT_CALL(context, GetFileContents(params.configPath)).WillOnce(::testing::Invoke([this](const std::string&) {
         return ReadFile(params.configPath);
     }));
@@ -236,7 +236,7 @@ TEST_F(AideAttributesTest, RemediateRejectsSymlinkConfiguration)
     ASSERT_EQ(symlink(target.c_str(), params.configPath.c_str()), 0);
     params.filename = context.MakeTempfile("protected", ".tool");
     command = QueryCommand(params);
-    EXPECT_CALL(context, ExecuteCommand(command)).WillOnce(Return(Result<std::string>("")));
+    EXPECT_CALL(context, ExecuteShellCommand(command)).WillOnce(Return(Result<std::string>("")));
     EXPECT_CALL(context, GetFileContents(params.configPath)).WillOnce(::testing::Invoke([target](const std::string&) { return ReadFile(target); }));
 
     auto result = RemediateAideAttributes(params, indicators, context);

@@ -178,8 +178,8 @@ protected:
         params.value = Pattern::Make("0").Value();
         EXPECT_CALL(mContext, GetFileContents(testing::_)).WillRepeatedly(testing::Invoke(ReadTestFile));
         EXPECT_CALL(mContext, GetFileContents("/proc/sys/net/ipv4/ip_forward")).WillRepeatedly(Return(Result<std::string>("0\n")));
-        EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("systemd 228")));
-        EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat))
+        EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("systemd 228")));
+        EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat))
             .WillRepeatedly(Return(Result<std::string>(Error("systemd-sysctl: unrecognized option '--cat-config'", EIO))));
     }
 
@@ -270,7 +270,7 @@ TEST_F(LegacySysctlValueTest, MissingPersistentValueIsNotCompliant)
 
 TEST_F(LegacySysctlValueTest, DoesNotMaskPermissionFailuresAsLegacyCompatibility)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillOnce(Return(Result<std::string>(Error("permission denied --cat-config", EACCES))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillOnce(Return(Result<std::string>(Error("permission denied --cat-config", EACCES))));
     auto result = AuditSysctlValue(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(EACCES, result.Error().code);
@@ -299,8 +299,8 @@ TEST_F(SysctlValueTest, HappyPathSysctlValueEqualConfigurationNoOverride)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("0").Value();
@@ -319,10 +319,10 @@ TEST_F(SysctlValueTest, RuntimeOnlySkipsConfigFileCheck)
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
     // The stored-config path must never be reached.
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).Times(0);
-    EXPECT_CALL(mContext, ExecuteCommand(systemdUsrSysctlVersion)).Times(0);
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).Times(0);
-    EXPECT_CALL(mContext, ExecuteCommand(systemdUsrSysctlCat)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdUsrSysctlVersion)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdUsrSysctlCat)).Times(0);
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("0").Value();
@@ -419,8 +419,8 @@ protected:
             return ReadTestFile(configPath);
         }));
         EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Error("No UFW configuration", ENOENT)));
-        EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(std::string()));
-        EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(::testing::Invoke([this](const std::string&) -> Result<std::string> {
+        EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(std::string()));
+        EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(::testing::Invoke([this](const std::string&) -> Result<std::string> {
             auto contents = ReadTestFile(configPath);
             return (contents.HasValue() ? contents.Value() : std::string()) + laterConfiguration;
         }));
@@ -556,7 +556,7 @@ TEST_F(SysctlValueRemediationTest, RollbackPreservesEditedOrLinkedNewConfigurati
     const auto alias = configPath + ".link";
     for (const bool hardlink : {false, true})
     {
-        EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillOnce(::testing::Invoke([&](const std::string&) -> Result<std::string> {
+        EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillOnce(::testing::Invoke([&](const std::string&) -> Result<std::string> {
             if (hardlink)
                 EXPECT_EQ(0, link(configPath.c_str(), alias.c_str()));
             else
@@ -576,7 +576,7 @@ TEST_F(SysctlValueRemediationTest, RollbackDoesNotOverwriteEditedExistingManaged
     std::ofstream(configPath) << "# existing managed content\nnet.ipv4.ip_forward = 1\n";
     laterConfiguration = "\nnet.ipv4.ip_forward = 1\n";
     int calls = 0;
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(::testing::Invoke([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(::testing::Invoke([&](const std::string&) -> Result<std::string> {
         if (++calls == 1)
         {
             std::ofstream(configPath, std::ios::trunc) << "# administrator update\n";
@@ -598,7 +598,7 @@ TEST_F(SysctlValueRemediationTest, RollbackDoesNotOverwriteReplacedExistingManag
     const auto replacement = mContext.MakeTempfile("# administrator replacement\n");
     laterConfiguration = "\nnet.ipv4.ip_forward = 1\n";
     int calls = 0;
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(::testing::Invoke([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(::testing::Invoke([&](const std::string&) -> Result<std::string> {
         if (++calls == 1)
         {
             EXPECT_EQ(0, rename(replacement.c_str(), configPath.c_str()));
@@ -650,7 +650,7 @@ TEST_F(SysctlValueRemediationTest, DoesNotChangeUnrelatedManagedKeys)
 TEST_F(SysctlValueRemediationTest, RollbackDoesNotDeleteReplacedManagedFile)
 {
     const auto replacement = mContext.MakeTempfile("# concurrently replaced\n");
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(::testing::Invoke([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(::testing::Invoke([&](const std::string&) -> Result<std::string> {
         EXPECT_EQ(0, rename(replacement.c_str(), configPath.c_str()));
         return std::string("net.ipv4.ip_forward = 1\n");
     }));
@@ -663,8 +663,8 @@ TEST_F(SysctlValueRemediationTest, RollbackDoesNotDeleteReplacedManagedFile)
 
 TEST_F(SysctlValueRemediationTest, VerificationErrorRestoresBothStates)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Error("Unavailable", ENOENT)));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdUsrSysctlVersion)).WillRepeatedly(Return(Error("Unavailable", ENOENT)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Error("Unavailable", ENOENT)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdUsrSysctlVersion)).WillRepeatedly(Return(Error("Unavailable", ENOENT)));
     auto result = RemediateSysctlValue(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, ENOENT);
@@ -731,10 +731,10 @@ TEST_F(SysctlValueTest, RuntimeOnlyStillEnforcesRuntimeValue)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).Times(0);
-    EXPECT_CALL(mContext, ExecuteCommand(systemdUsrSysctlVersion)).Times(0);
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).Times(0);
-    EXPECT_CALL(mContext, ExecuteCommand(systemdUsrSysctlCat)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdUsrSysctlVersion)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdUsrSysctlCat)).Times(0);
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("0").Value();
@@ -751,9 +751,9 @@ TEST_F(SysctlValueTest, HappyPathAlternativeSystemdSysctlLocation)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Error("Missing")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdUsrSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdUsrSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Error("Missing")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdUsrSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdUsrSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("0").Value();
@@ -769,8 +769,8 @@ TEST_F(SysctlValueTest, UnHappyPathSysctlValueConfigurationEqualEmptyOuput)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>(Error("No such file or directory", -1))));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
@@ -787,8 +787,8 @@ TEST_F(SysctlValueTest, HappyPathSysctlValueEqualConfigurationOverrideLastOneWin
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1Then0Than1Than0)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1Then0Than1Than0)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("0").Value();
@@ -804,8 +804,8 @@ TEST_F(SysctlValueTest, UnHappyPathSysctlValueEqualConfigurationComment)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0Comment)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0Comment)));
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>(Error("No such file or directory", -1))));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
@@ -822,8 +822,8 @@ TEST_F(SysctlValueTest, UnHappyPathSysctlValueNotEqual)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("0").Value();
@@ -839,8 +839,8 @@ TEST_F(SysctlValueTest, UnHappyPathSysctlValueEqualConfiruationOverride)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("0").Value();
@@ -857,8 +857,8 @@ TEST_F(SysctlValueTest, HappyPathSysctlValueRegexpDotEqualConfiruationNoOverride
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make(".").Value();
@@ -874,8 +874,8 @@ TEST_F(SysctlValueTest, HappyPathSysctlValueRegexpRangeEqualConfiruationNoOverri
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("[0]").Value();
@@ -891,8 +891,8 @@ TEST_F(SysctlValueTest, UnHappyPathSysctlValueRegexpRangeEqualConfiruationNoOver
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("[0]").Value();
@@ -908,8 +908,8 @@ TEST_F(SysctlValueTest, UnHappyPathSysctlValueRegexpRangeNotEqual)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("[0]").Value();
@@ -925,8 +925,8 @@ TEST_F(SysctlValueTest, UnHappyPathSysctlValueEqualConfiruationNotEqualTabs)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0FilenameTabs)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0FilenameTabs)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("1").Value();
@@ -945,8 +945,8 @@ TEST_F(SysctlValueTest, UnHappyPathSysctlValueEqualConfiruationNotEqualExtraSpac
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0FilenameExtraSpaces)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward0FilenameExtraSpaces)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("1").Value();
@@ -965,8 +965,8 @@ TEST_F(SysctlValueTest, HappyPathSysctlValueEqualConfiruationOverrideLastOneWins
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1Then0Than1Than0WithFilenames)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(sysctlIpForward1Then0Than1Than0WithFilenames)));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make("1").Value();
@@ -991,8 +991,8 @@ TEST_F(SysctlValueTest, HappyPathValidateCisSysctls)
         auto sysctlSlashedName = sysctlName;
         std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
         EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>(value + "\n")));
-        EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-        EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(cfgOuput.c_str())));
+        EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+        EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(cfgOuput.c_str())));
         SysctlValueParams params;
         params.sysctlName = sysctlName;
         params.value = Pattern::Make(value).Value();
@@ -1016,8 +1016,8 @@ TEST_F(SysctlValueTest, UnhappyPathSysctlMultilineOutput)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>(value + "\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(cfgOuput.c_str())));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(cfgOuput.c_str())));
     SysctlValueParams params;
     params.sysctlName = sysctlName;
     params.value = Pattern::Make(value).Value();
@@ -1037,8 +1037,8 @@ TEST_F(SysctlValueTest, UfwDefaultsFileMissing)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>(Error("No such file or directory", -1))));
 
     SysctlValueParams params;
@@ -1056,8 +1056,8 @@ TEST_F(SysctlValueTest, UfwDefaultsFileNoIptSysctl)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>("# No IPT_SYSCTL here\nFOO=bar\n")));
 
     SysctlValueParams params;
@@ -1075,8 +1075,8 @@ TEST_F(SysctlValueTest, UfwSysctlFileMissing)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>("IPT_SYSCTL=/tmp/ufw-sysctl.conf\n")));
     EXPECT_CALL(mContext, GetFileContents("/tmp/ufw-sysctl.conf")).WillRepeatedly(Return(Result<std::string>(Error("No such file or directory", -1))));
 
@@ -1095,8 +1095,8 @@ TEST_F(SysctlValueTest, UfwSysctlFileValueMatches)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>("IPT_SYSCTL=/tmp/ufw-sysctl.conf\n")));
     EXPECT_CALL(mContext, GetFileContents("/tmp/ufw-sysctl.conf")).WillRepeatedly(Return(Result<std::string>("net/ipv4/ip_forward=1\n")));
 
@@ -1115,8 +1115,8 @@ TEST_F(SysctlValueTest, UfwSysctlFileValueDoesNotMatch)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>("IPT_SYSCTL=/tmp/ufw-sysctl.conf\n")));
     EXPECT_CALL(mContext, GetFileContents("/tmp/ufw-sysctl.conf")).WillRepeatedly(Return(Result<std::string>("net/ipv4/ip_forward=0\n")));
 
@@ -1198,8 +1198,8 @@ TEST_F(SysctlValueTest, SecurityRejectsUfwSysctlFileWithPathTraversal)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
     // Malicious IPT_SYSCTL value with path traversal
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>("IPT_SYSCTL=/../../../etc/shadow\n")));
 
@@ -1218,8 +1218,8 @@ TEST_F(SysctlValueTest, SecurityRejectsUfwSysctlFileWithRelativePath)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("1\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>(emptyOutput)));
     // Relative path instead of absolute
     EXPECT_CALL(mContext, GetFileContents("/etc/default/ufw")).WillRepeatedly(Return(Result<std::string>("IPT_SYSCTL=etc/ufw/sysctl.conf\n")));
 
@@ -1239,8 +1239,9 @@ TEST_F(SysctlValueTest, SecurityAcceptsValidSysctlName)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlCat)).WillRepeatedly(Return(Result<std::string>("net.ipv4.conf.eth-0.accept_redirects = 0")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlCat))
+        .WillRepeatedly(Return(Result<std::string>("net.ipv4.conf.eth-0.accept_redirects = 0")));
 
     SysctlValueParams params;
     params.sysctlName = sysctlName;
@@ -1278,8 +1279,8 @@ TEST_F(SysctlValueTest, SystemdSysctlNotFoundAtEitherLocation)
     auto sysctlSlashedName = sysctlName;
     std::replace(sysctlSlashedName.begin(), sysctlSlashedName.end(), '.', '/');
     EXPECT_CALL(mContext, GetFileContents("/proc/sys/" + sysctlSlashedName)).WillRepeatedly(Return(Result<std::string>("0\n")));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>(Error("not found", ENOENT))));
-    EXPECT_CALL(mContext, ExecuteCommand(systemdUsrSysctlVersion)).WillRepeatedly(Return(Result<std::string>(Error("not found", ENOENT))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdSysctlVersion)).WillRepeatedly(Return(Result<std::string>(Error("not found", ENOENT))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(systemdUsrSysctlVersion)).WillRepeatedly(Return(Result<std::string>(Error("not found", ENOENT))));
 
     SysctlValueParams params;
     params.sysctlName = sysctlName;

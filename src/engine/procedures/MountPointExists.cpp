@@ -11,7 +11,7 @@ namespace Kompli
 
 Result<Status> AuditMountPointExists(const MountPointExistsParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {
-    Result<std::string> findMntOutput = context.ExecuteCommand("findmnt -knl");
+    Result<std::string> findMntOutput = context.ExecuteShellCommand("findmnt -knl");
     if (!findMntOutput.HasValue())
     {
         return Error("Failed to execute findmnt command");

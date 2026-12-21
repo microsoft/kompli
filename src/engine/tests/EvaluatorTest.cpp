@@ -35,7 +35,7 @@ TEST_F(EvaluatorTest, SceRemediationRemainsUnsupported)
     ASSERT_TRUE(actions.audit);
     ASSERT_TRUE(actions.remediate);
 
-    EXPECT_CALL(mContext, ExecuteCommand(testing::_)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(testing::_)).Times(0);
     EXPECT_CALL(mContext, GetFileContents(testing::_)).Times(0);
     for (const char* payload : {
              R"({"SCE":{"scriptName":"sce/example.sh"}})",

@@ -31,7 +31,7 @@ protected:
 
 TEST_F(EnsureApparmorProfilesTest, AuditApparmorStatusCommandFails)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));
 
     ApparmorProfileStateParams params;
 
@@ -49,7 +49,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditNoProfilesLoaded)
         "0 profiles are in complain mode.\n"
         "0 processes have profiles defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -67,7 +67,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditUnconfinedProcessesWithProfileDefined)
         "5 profiles are in complain mode.\n"
         "3 processes are unconfined but have a profile defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -85,7 +85,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditComplainModeAllProfilesInComplainOrEnfor
         "19 profiles are in complain mode.\n"
         "10 processes have profiles defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -103,7 +103,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditComplainModeNotAllProfilesInComplainOrEn
         "5 profiles are in complain mode.\n"
         "10 processes have profiles defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -121,7 +121,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditEnforceModeAllProfilesInEnforce)
         "0 profiles are in complain mode.\n"
         "10 processes have profiles defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
     params.enforce = true;
@@ -140,7 +140,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditEnforceModeNotAllProfilesInEnforce)
         "5 profiles are in complain mode.\n"
         "10 processes have profiles defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
     params.enforce = true;
@@ -159,7 +159,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditEnforceModeWithComplainProfilesStillComp
         "10 profiles are in complain mode.\n"
         "10 processes have profiles defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
     params.enforce = true;
@@ -181,7 +181,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditMixedOutputParsing)
         "0 processes are unconfined but have a profile defined.\n"
         "Some other data.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -199,7 +199,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditMinimalCompliantOutput)
         "1 profiles are in complain mode.\n"
         "0 processes are unconfined but have a profile defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -217,7 +217,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditLargeNumbersInOutput)
         "499 profiles are in complain mode.\n"
         "0 processes are unconfined but have a profile defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -230,7 +230,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditEmptyApparmorOutput)
 {
     std::string apparmorOutput = "";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -245,7 +245,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditOutputWithOnlyModuleInfo)
         "apparmor module is loaded.\n"
         "Some other information.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -262,7 +262,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditOutputWithPartialInformation)
         "10 profiles are in enforce mode.\n";
     // Missing complain mode and unconfined processes lines
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -281,7 +281,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditRealisticSampleOutput)
         "5 profiles are in complain mode.\n"
         "10 processes have profiles defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -300,7 +300,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditEnforceModeWithRealisticSample)
         "5 profiles are in complain mode.\n"
         "10 processes have profiles defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
     params.enforce = true;
@@ -319,7 +319,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditProfilesLoadedButNoModeSet)
         "0 profiles are in complain mode.\n"
         "0 processes are unconfined but have a profile defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -337,7 +337,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditEdgeCaseZeroLoadedProfilesAllowed)
         "0 profiles are in complain mode.\n"
         "0 processes are unconfined but have a profile defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 
@@ -355,7 +355,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditArgumentHandling)
         "0 profiles are in complain mode.\n"
         "0 processes are unconfined but have a profile defined.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
     params.enforce = true;
@@ -374,7 +374,7 @@ TEST_F(EnsureApparmorProfilesTest, AuditDifferentLineOrderings)
         "16 profiles are in enforce mode.\n"
         "19 profiles are in complain mode.\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("apparmor_status")).WillOnce(Return(Result<std::string>(apparmorOutput)));
 
     ApparmorProfileStateParams params;
 

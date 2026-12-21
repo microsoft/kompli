@@ -39,9 +39,9 @@ protected:
     Result<Status> AuditConfigurationWithShell(const std::string& version, const std::string& commands)
     {
         Kompli::CommonContext context(nullptr, "/tmp");
-        EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>("")));
-        EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(::testing::Invoke([&](const std::string& command) {
-            return context.ExecuteCommand("PATH=/nonexistent; " + commands + command);
+        EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>("")));
+        EXPECT_CALL(mockContext, ExecuteShellCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(::testing::Invoke([&](const std::string& command) {
+            return context.ExecuteShellCommand("PATH=/nonexistent; " + commands + command);
         }));
         const auto params = ParseArguments<MtaLocalOnlyParams>({{"configurationVersion", version}});
         if (!params.HasValue())
@@ -96,7 +96,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, ConfigurationVersionBindings)
 
 TEST_F(EnsureMTAsLocalOnlyTest, GetOpenPortsFails_ReturnsError)
 {
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Error("Command failed", 1)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Error("Command failed", 1)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -108,7 +108,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, NoOpenPorts_ReturnsCompliant)
 {
     std::vector<OpenPort> emptyPorts;
     std::string output = "Netid  State   Recv-Q Send-Q  Local Address:Port  Peer Address:Port  Process\n";
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -132,8 +132,8 @@ TEST_F(EnsureMTAsLocalOnlyTest, ConfigurationCheckedWithoutListeningPorts)
     for (const auto& entry : cases)
     {
         SCOPED_TRACE(entry.first);
-        EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>("")));
-        EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(Return(Result<std::string>(entry.first)));
+        EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>("")));
+        EXPECT_CALL(mockContext, ExecuteShellCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(Return(Result<std::string>(entry.first)));
         const auto result = AuditMtaLocalOnly(params, indicators, mockContext);
         ASSERT_TRUE(result.HasValue());
         EXPECT_EQ(entry.second, result.Value());
@@ -144,8 +144,8 @@ TEST_F(EnsureMTAsLocalOnlyTest, ConfigurationQueryFailureReturnsError)
 {
     Kompli::MtaLocalOnlyParams params;
     params.configurationVersion = MtaConfigurationVersion::Version2;
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>("")));
-    EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(Return(Error("postconf failed", 1)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>("")));
+    EXPECT_CALL(mockContext, ExecuteShellCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(Return(Error("postconf failed", 1)));
 
     const auto result = AuditMtaLocalOnly(params, indicators, mockContext);
     ASSERT_FALSE(result.HasValue());
@@ -242,9 +242,9 @@ TEST_F(EnsureMTAsLocalOnlyTest, ConfigurationErrorsCannotHideNonlocalPorts)
     for (const std::string version : {"1", "2", "3"})
     {
         SCOPED_TRACE(version);
-        EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln"))
+        EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln"))
             .WillOnce(Return(Result<std::string>("tcp LISTEN 0 128 0.0.0.0:25 0.0.0.0:* users:((\"postfix\",pid=1,fd=3))\n")));
-        EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("command -v postconf"))).Times(0);
+        EXPECT_CALL(mockContext, ExecuteShellCommand(::testing::HasSubstr("command -v postconf"))).Times(0);
         const auto params = ParseArguments<MtaLocalOnlyParams>({{"configurationVersion", version}});
         ASSERT_TRUE(params.HasValue());
         const auto result = AuditMtaLocalOnly(params.Value(), indicators, mockContext);
@@ -260,8 +260,8 @@ TEST_F(EnsureMTAsLocalOnlyTest, ConfigurationVersionsPreserveSourceDifferences)
         SCOPED_TRACE(version);
         const auto params = ParseArguments<MtaLocalOnlyParams>({{"configurationVersion", version}});
         ASSERT_TRUE(params.HasValue());
-        EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>("")));
-        EXPECT_CALL(mockContext, ExecuteCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(::testing::Invoke([&](const std::string& command) -> Result<std::string> {
+        EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>("")));
+        EXPECT_CALL(mockContext, ExecuteShellCommand(::testing::HasSubstr("command -v postconf"))).WillOnce(::testing::Invoke([&](const std::string& command) -> Result<std::string> {
             EXPECT_EQ(version == "3", command.find("sendmail.cf") != std::string::npos);
             return std::string("inet_interfaces = localhost\n");
         }));
@@ -279,7 +279,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, OnlyNonMTAPorts_ReturnsCompliant)
         "tcp    LISTEN  0      128           0.0.0.0:80         0.0.0.0:*     users:((\"httpd\",pid=2345,fd=5))\n"
         "udp    UNCONN  0      0             0.0.0.0:53         0.0.0.0:*     users:((\"dns\",pid=3456,fd=7))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -295,7 +295,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, MTAPortsOnLoopback_ReturnsCompliant)
         "tcp    LISTEN  0      128         127.0.0.1:587        0.0.0.0:*     users:((\"postfix\",pid=1234,fd=4))\n"
         "tcp    LISTEN  0      128         127.0.0.1:465        0.0.0.0:*     users:((\"postfix\",pid=1234,fd=5))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -311,7 +311,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, MTAPortsOnIPv6Loopback_ReturnsCompliant)
         "tcp    LISTEN  0      128              [::1]:587           [::]:*     users:((\"postfix\",pid=1234,fd=4))\n"
         "tcp    LISTEN  0      128              [::1]:465           [::]:*     users:((\"postfix\",pid=1234,fd=5))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -325,7 +325,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, SMTPPort25OnPublicInterface_ReturnsNonCompliant)
         "Netid  State   Recv-Q Send-Q  Local Address:Port  Peer Address:Port  Process\n"
         "tcp    LISTEN  0      128           0.0.0.0:25         0.0.0.0:*     users:((\"postfix\",pid=1234,fd=3))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -339,7 +339,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, SMTPPort587OnPublicInterface_ReturnsNonCompliant
         "Netid  State   Recv-Q Send-Q  Local Address:Port  Peer Address:Port  Process\n"
         "tcp    LISTEN  0      128           0.0.0.0:587        0.0.0.0:*     users:((\"postfix\",pid=1234,fd=3))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -353,7 +353,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, SMTPSPort465OnPublicInterface_ReturnsNonComplian
         "Netid  State   Recv-Q Send-Q  Local Address:Port  Peer Address:Port  Process\n"
         "tcp    LISTEN  0      128           0.0.0.0:465        0.0.0.0:*     users:((\"postfix\",pid=1234,fd=3))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -367,7 +367,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, MTAPortsOnIPv6PublicInterface_ReturnsNonComplian
         "Netid  State   Recv-Q Send-Q  Local Address:Port  Peer Address:Port  Process\n"
         "tcp    LISTEN  0      128              [::]:25            [::]:*     users:((\"postfix\",pid=1234,fd=3))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -383,7 +383,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, MixedLocalAndPublicPorts_ReturnsNonCompliant)
         "tcp    LISTEN  0      128           0.0.0.0:587        0.0.0.0:*     users:((\"postfix\",pid=1234,fd=4))\n"
         "tcp    LISTEN  0      128         127.0.0.1:465        0.0.0.0:*     users:((\"postfix\",pid=1234,fd=5))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -397,7 +397,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, UDPMTAPortOnPublicInterface_ReturnsNonCompliant)
         "Netid  State   Recv-Q Send-Q  Local Address:Port  Peer Address:Port  Process\n"
         "udp    UNCONN  0      0             0.0.0.0:25         0.0.0.0:*     users:((\"postfix\",pid=1234,fd=3))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -411,7 +411,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, SpecificPrivateIPAddress_ReturnsNonCompliant)
         "Netid  State   Recv-Q Send-Q  Local Address:Port  Peer Address:Port  Process\n"
         "tcp    LISTEN  0      128        192.168.1.100:25       0.0.0.0:*     users:((\"postfix\",pid=1234,fd=3))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 
@@ -427,7 +427,7 @@ TEST_F(EnsureMTAsLocalOnlyTest, MultipleNonCompliantPorts_ReturnsNonCompliantFor
         "tcp    LISTEN  0      128           0.0.0.0:587        0.0.0.0:*     users:((\"postfix\",pid=1234,fd=4))\n"
         "tcp    LISTEN  0      128           0.0.0.0:465        0.0.0.0:*     users:((\"postfix\",pid=1234,fd=5))\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(output)));
 
     auto result = AuditMtaLocalOnly({}, indicators, mockContext);
 

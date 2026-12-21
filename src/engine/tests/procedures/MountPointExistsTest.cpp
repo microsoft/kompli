@@ -56,7 +56,7 @@ protected:
 
 TEST_F(EnsureMountPointExistsTest, AuditMountPointExists)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("findmnt -knl")).WillOnce(Return(Result<std::string>(findmntOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("findmnt -knl")).WillOnce(Return(Result<std::string>(findmntOutput)));
 
     MountPointExistsParams params;
     params.mountPoint = "/dev/shm";
@@ -68,7 +68,7 @@ TEST_F(EnsureMountPointExistsTest, AuditMountPointExists)
 
 TEST_F(EnsureMountPointExistsTest, AuditMountPointDoesNotExist)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("findmnt -knl")).WillOnce(Return(Result<std::string>(findmntOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand("findmnt -knl")).WillOnce(Return(Result<std::string>(findmntOutput)));
 
     MountPointExistsParams params;
     params.mountPoint = "/tmp";
@@ -80,7 +80,7 @@ TEST_F(EnsureMountPointExistsTest, AuditMountPointDoesNotExist)
 
 TEST_F(EnsureMountPointExistsTest, AuditFindmntCommandFails)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("findmnt -knl")).WillOnce(Return(Result<std::string>(Error("Failed to execute findmnt command", -1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand("findmnt -knl")).WillOnce(Return(Result<std::string>(Error("Failed to execute findmnt command", -1))));
 
     MountPointExistsParams params;
     params.mountPoint = "/mnt/data";

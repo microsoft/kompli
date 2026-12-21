@@ -262,7 +262,7 @@ Result<Status> AuditSysctlValue(const SysctlValueParams& params, IndicatorsTree&
     const std::string argCatConfig = " --cat-config";
     for (auto& cmd : systemdSysctlLocations)
     {
-        auto result = context.ExecuteCommand(cmd + argVersion);
+        auto result = context.ExecuteShellCommand(cmd + argVersion);
         if (result.HasValue())
         {
             systemdSysctl = cmd + argCatConfig;
@@ -274,7 +274,7 @@ Result<Status> AuditSysctlValue(const SysctlValueParams& params, IndicatorsTree&
         return Error("Cannot find systemd-sysctl command", ENOENT);
     }
     // systemd-sysctl shows all configs used by system that have sysctl's
-    auto execResult = context.ExecuteCommand(systemdSysctl);
+    auto execResult = context.ExecuteShellCommand(systemdSysctl);
     if (!execResult.HasValue())
     {
         const auto& message = execResult.Error().message;

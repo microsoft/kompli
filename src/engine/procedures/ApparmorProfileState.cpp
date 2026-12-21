@@ -12,7 +12,7 @@ Result<Status> AuditApparmorProfileState(const ApparmorProfileStateParams& param
     assert(params.enforce.HasValue());
     const auto enforce = params.enforce.Value();
 
-    Result<std::string> commandOutput = context.ExecuteCommand(apparmorStatusCommand);
+    Result<std::string> commandOutput = context.ExecuteShellCommand(apparmorStatusCommand);
     if (!commandOutput.HasValue())
     {
         return indicators.NonCompliant("Failed to execute apparmor_status: " + commandOutput.Error().message);

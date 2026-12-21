@@ -46,7 +46,7 @@ Result<TypedComparisonOperation> MapNumericComparison(SystemdConfigValueOperator
 Result<bool> GetSystemdConfig(SystemdConfigMap_t& config, const std::string& filename, ContextInterface& context)
 {
     auto escapedFilename = EscapeForShell(filename);
-    auto result = context.ExecuteCommand("/usr/bin/systemd-analyze cat-config \"" + escapedFilename + "\"");
+    auto result = context.ExecuteShellCommand("/usr/bin/systemd-analyze cat-config \"" + escapedFilename + "\"");
     if (!result.HasValue())
     {
         OsConfigLogError(context.GetLogHandle(), "Failed to execute systemd-analyze command: %s", result.Error().message.c_str());

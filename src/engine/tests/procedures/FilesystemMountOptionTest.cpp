@@ -195,7 +195,8 @@ TEST_F(EnsureFilesystemOptionTest, RemediateFilesystemMountOption)
     params.optionsNotSet = {{"relatime"}};
     mContext.SetSpecialFilePath("/sbin/mount", "touch " + dir + " /remounted;/bin/true ");
 
-    EXPECT_CALL(mContext, ExecuteCommand("touch " + dir + " /remounted;/bin/true  -o remount \"/home\"")).WillOnce(Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand("touch " + dir + " /remounted;/bin/true  -o remount \"/home\""))
+        .WillOnce(Return(Result<std::string>("")));
 
     auto result = RemediateFilesystemMountOption(params, indicators, mContext);
     ASSERT_TRUE(result.HasValue());

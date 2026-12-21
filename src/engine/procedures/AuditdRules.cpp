@@ -48,7 +48,7 @@ std::string ReplaceAuidPlaceholder(const std::string& option, uid_t uidMin)
 Result<std::vector<std::string>> GetRulesFromRunningConfig(ContextInterface& context)
 {
     std::vector<std::string> rules;
-    auto commandResult = context.ExecuteCommand("auditctl -l");
+    auto commandResult = context.ExecuteShellCommand("auditctl -l");
     if (!commandResult.HasValue())
     {
         return Error("auditctl command failed: " + commandResult.Error().message, commandResult.Error().code);
@@ -150,7 +150,7 @@ Result<std::vector<std::string>> GetRulesFromFilesAtPath(ContextInterface& conte
 
 Result<std::string> FindSudoLogfile(ContextInterface& context)
 {
-    auto sudoersResult = context.ExecuteCommand("grep -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers 2>/dev/null | tail -1");
+    auto sudoersResult = context.ExecuteShellCommand("grep -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers 2>/dev/null | tail -1");
     if (sudoersResult.HasValue() && !sudoersResult.Value().empty())
     {
         std::regex logfileRegex(R"(logfile[[:space:]]*=[[:space:]]*([^,[[:space:]]+))");
@@ -166,7 +166,7 @@ Result<std::string> FindSudoLogfile(ContextInterface& context)
         }
     }
 
-    auto sudoersDResult = context.ExecuteCommand("grep -h -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers.d/* 2>/dev/null | tail -1");
+    auto sudoersDResult = context.ExecuteShellCommand("grep -h -E '^[[:space:]]*[Dd]efaults.*logfile' /etc/sudoers.d/* 2>/dev/null | tail -1");
     if (sudoersDResult.HasValue() && !sudoersDResult.Value().empty())
     {
         std::regex logfileRegex(R"(logfile[[:space:]]*=[[:space:]]*([^,[[:space:]]+))");

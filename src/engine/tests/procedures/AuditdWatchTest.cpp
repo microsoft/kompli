@@ -60,21 +60,20 @@ protected:
         context.SetSpecialFilePath("/etc/audit/rules.d", directory);
         context.SetSpecialFilePath(params.path, target);
         EXPECT_CALL(context, GetFileContents(_)).WillRepeatedly(Invoke(Read));
-        EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
-        EXPECT_CALL(context, ExecuteCommand("auditctl -s")).WillRepeatedly(Invoke([&](const std::string&) { return status; }));
-        EXPECT_CALL(context, ExecuteCommand(loaderCommand)).WillRepeatedly(Invoke([&](const std::string&) { return loader; }));
-        EXPECT_CALL(context, ExecuteCommand("systemctl show auditd.service --property=Requires --property=Wants --value")).WillRepeatedly(Invoke([&](const std::string&) {
-            return dependencies;
-        }));
-        EXPECT_CALL(context, ExecuteCommand("auditctl -l")).WillRepeatedly(Invoke([&](const std::string&) {
+        EXPECT_CALL(context, ExecuteShellCommand(_)).Times(0);
+        EXPECT_CALL(context, ExecuteShellCommand("auditctl -s")).WillRepeatedly(Invoke([&](const std::string&) { return status; }));
+        EXPECT_CALL(context, ExecuteShellCommand(loaderCommand)).WillRepeatedly(Invoke([&](const std::string&) { return loader; }));
+        EXPECT_CALL(context, ExecuteShellCommand("systemctl show auditd.service --property=Requires --property=Wants --value"))
+            .WillRepeatedly(Invoke([&](const std::string&) { return dependencies; }));
+        EXPECT_CALL(context, ExecuteShellCommand("auditctl -l")).WillRepeatedly(Invoke([&](const std::string&) {
             return runtime.empty() ? "No rules\n" : runtime;
         }));
-        EXPECT_CALL(context, ExecuteCommand(add)).WillRepeatedly(Invoke([&](const std::string&) {
+        EXPECT_CALL(context, ExecuteShellCommand(add)).WillRepeatedly(Invoke([&](const std::string&) {
             ++additions;
             runtime += line;
             return std::string();
         }));
-        EXPECT_CALL(context, ExecuteCommand(remove)).WillRepeatedly(Invoke([&](const std::string&) {
+        EXPECT_CALL(context, ExecuteShellCommand(remove)).WillRepeatedly(Invoke([&](const std::string&) {
             ++removals;
             const auto position = runtime.find(line);
             if (position != std::string::npos)
@@ -94,16 +93,16 @@ protected:
     {
         loader.clear();
         dependencies = "system.slice " + unit;
-        EXPECT_CALL(context, ExecuteCommand("systemctl show " + unit + " --property=Type --value")).WillRepeatedly(Invoke([&](const std::string&) {
+        EXPECT_CALL(context, ExecuteShellCommand("systemctl show " + unit + " --property=Type --value")).WillRepeatedly(Invoke([&](const std::string&) {
             return dependencyType;
         }));
-        EXPECT_CALL(context, ExecuteCommand("systemctl show " + unit + " --property=LoadState --value")).WillRepeatedly(Invoke([&](const std::string&) {
+        EXPECT_CALL(context, ExecuteShellCommand("systemctl show " + unit + " --property=LoadState --value")).WillRepeatedly(Invoke([&](const std::string&) {
             return dependencyLoadState;
         }));
-        EXPECT_CALL(context, ExecuteCommand("systemctl show " + unit + " --property=After --value")).WillRepeatedly(Invoke([&](const std::string&) {
+        EXPECT_CALL(context, ExecuteShellCommand("systemctl show " + unit + " --property=After --value")).WillRepeatedly(Invoke([&](const std::string&) {
             return dependencyAfter;
         }));
-        EXPECT_CALL(context, ExecuteCommand("systemctl show " + unit + " --property=ExecStart --value")).WillRepeatedly(Invoke([&](const std::string&) {
+        EXPECT_CALL(context, ExecuteShellCommand("systemctl show " + unit + " --property=ExecStart --value")).WillRepeatedly(Invoke([&](const std::string&) {
             return dependencyCommand;
         }));
     }
@@ -189,7 +188,7 @@ TEST_F(AuditdWatchTest, RefusesMultipleLoaderDependencies)
 TEST_F(AuditdWatchTest, LoaderDependencyInspectionErrorsPropagate)
 {
     VendorLoader("augenrules.service");
-    EXPECT_CALL(context, ExecuteCommand("systemctl show augenrules.service --property=LoadState --value"))
+    EXPECT_CALL(context, ExecuteShellCommand("systemctl show augenrules.service --property=LoadState --value"))
         .WillOnce(Return(Result<std::string>(Error("inspection failed", EIO))));
     auto result = RemediateAuditdWatch(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
@@ -342,7 +341,7 @@ TEST_F(AuditdWatchTest, RefusesNonregularTargets)
 
 TEST_F(AuditdWatchTest, RejectsInvalidPathsAndPermissionSetsBeforeExecutingCommands)
 {
-    EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(_)).Times(0);
     for (const auto& path : {"/", "/etc/../shadow", "/etc/./shadow", "etc/passwd", "/etc/passwd;id", "/etc/a'file", "/etc/*", "/etc/a\nfile"})
     {
         params.path = path;
@@ -360,7 +359,7 @@ TEST_F(AuditdWatchTest, RejectsInvalidPathsAndPermissionSetsBeforeExecutingComma
 TEST_F(AuditdWatchTest, RejectsOverlongPathsBeforeExecutingCommands)
 {
     params.path = "/" + std::string(96, 'a');
-    EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(_)).Times(0);
     EXPECT_FALSE(RemediateAuditdWatch(params, indicators, context).HasValue());
     params.path = "/";
     while (params.path.size() < 90)
@@ -458,7 +457,7 @@ TEST_F(AuditdWatchTest, ReportsUnreadableSourcesRatherThanIgnoringThem)
 
 TEST_F(AuditdWatchTest, RollsBackPersistentCreationWhenRuntimeAddFails)
 {
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Return(Error("Add failed", EPERM)));
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Return(Error("Add failed", EPERM)));
     auto result = RemediateAuditdWatch(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, EPERM);
@@ -471,7 +470,7 @@ TEST_F(AuditdWatchTest, RetainsWatchOfUncertainOwnershipAfterFailedAdd)
 {
     const std::string original = "-w /etc/passwd -p wa -k administrator\n";
     runtime = original;
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Invoke([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Invoke([&](const std::string&) -> Result<std::string> {
         runtime += line;
         return Error("Command failed after applying rule", EIO);
     }));
@@ -486,7 +485,7 @@ TEST_F(AuditdWatchTest, RetainsWatchOfUncertainOwnershipAfterFailedAdd)
 
 TEST_F(AuditdWatchTest, RollsBackBothStatesWhenPostVerificationFails)
 {
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Invoke([&](const std::string&) {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Invoke([&](const std::string&) {
         runtime += line;
         status = "enabled 0\npid 123\n";
         return std::string();
@@ -501,7 +500,7 @@ TEST_F(AuditdWatchTest, RollsBackBothStatesWhenPostVerificationFails)
 TEST_F(AuditdWatchTest, ConcurrentRemediationRetriesWithoutDeletingSuccessfulWatch)
 {
     Source("administrator.rules", line);
-    EXPECT_CALL(context, ExecuteCommand(add)).Times(1).WillOnce(Invoke([&](const std::string&) {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).Times(1).WillOnce(Invoke([&](const std::string&) {
         IndicatorsTree otherIndicators;
         auto competing = RemediateAuditdWatch(params, otherIndicators, context);
         EXPECT_FALSE(competing.HasValue());
@@ -521,7 +520,7 @@ TEST_F(AuditdWatchTest, ConcurrentRemediationRetriesWithoutDeletingSuccessfulWat
 TEST_F(AuditdWatchTest, PreservesPreexistingSourceOnRuntimeFailure)
 {
     Source("administrator.rules", line);
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Return(Error("Add failed", EPERM)));
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Return(Error("Add failed", EPERM)));
     EXPECT_FALSE(RemediateAuditdWatch(params, indicators, context).HasValue());
     EXPECT_EQ(Read(directory + "/administrator.rules").Value(), line);
     EXPECT_EQ(-1, access(managed.c_str(), F_OK));
@@ -529,12 +528,12 @@ TEST_F(AuditdWatchTest, PreservesPreexistingSourceOnRuntimeFailure)
 
 TEST_F(AuditdWatchTest, ReportsRollbackFailureWithoutRemovingUnrelatedRules)
 {
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Invoke([&](const std::string&) {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Invoke([&](const std::string&) {
         runtime += line;
         status = "enabled 0\npid 123\n";
         return std::string();
     }));
-    EXPECT_CALL(context, ExecuteCommand(remove)).WillOnce(Return(Error("Removal failed", EPERM)));
+    EXPECT_CALL(context, ExecuteShellCommand(remove)).WillOnce(Return(Error("Removal failed", EPERM)));
     auto result = RemediateAuditdWatch(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_NE(result.Error().message.find("rollback failed"), std::string::npos);
@@ -545,7 +544,7 @@ TEST_F(AuditdWatchTest, ReportsRollbackFailureWithoutRemovingUnrelatedRules)
 TEST_F(AuditdWatchTest, DoesNotDeleteConcurrentlyReplacedManagedSource)
 {
     const auto replacement = context.MakeTempfile("# replacement source\n");
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Invoke([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Invoke([&](const std::string&) -> Result<std::string> {
         EXPECT_EQ(0, rename(replacement.c_str(), managed.c_str()));
         return Error("Add failed", EIO);
     }));
@@ -557,7 +556,7 @@ TEST_F(AuditdWatchTest, DoesNotDeleteConcurrentlyReplacedManagedSource)
 
 TEST_F(AuditdWatchTest, DoesNotDeleteManagedSourceModifiedInPlaceDuringRollback)
 {
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Invoke([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Invoke([&](const std::string&) -> Result<std::string> {
         std::ofstream(managed) << "# administrator edit\n";
         return Error("Add failed", EIO);
     }));
@@ -569,7 +568,7 @@ TEST_F(AuditdWatchTest, DoesNotDeleteManagedSourceModifiedInPlaceDuringRollback)
 
 TEST_F(AuditdWatchTest, ReportsChangedOwnedRuntimeRuleRatherThanDeletingIt)
 {
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Invoke([&](const std::string&) {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Invoke([&](const std::string&) {
         runtime = "-w /etc/sudoers -p r -k kompli_watch\n";
         return std::string();
     }));
@@ -583,12 +582,12 @@ TEST_F(AuditdWatchTest, ReportsChangedOwnedRuntimeRuleRatherThanDeletingIt)
 
 TEST_F(AuditdWatchTest, VerifiesRollbackRemovalRatherThanTrustingCommandSuccess)
 {
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Invoke([&](const std::string&) {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Invoke([&](const std::string&) {
         runtime += line;
         status = "enabled 0\npid 123\n";
         return std::string();
     }));
-    EXPECT_CALL(context, ExecuteCommand(remove)).WillOnce(Return(std::string()));
+    EXPECT_CALL(context, ExecuteShellCommand(remove)).WillOnce(Return(std::string()));
     auto result = RemediateAuditdWatch(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_NE(result.Error().message.find("removal could not be verified"), std::string::npos);
@@ -608,12 +607,12 @@ TEST_F(AuditdWatchTest, RefusesSymlinkedParentWhenCreatingSource)
 TEST_F(AuditdWatchTest, ReportsRuntimeInspectionFailureDuringRollback)
 {
     bool applied = false;
-    EXPECT_CALL(context, ExecuteCommand(add)).WillOnce(Invoke([&](const std::string&) {
+    EXPECT_CALL(context, ExecuteShellCommand(add)).WillOnce(Invoke([&](const std::string&) {
         runtime += line;
         applied = true;
         return std::string();
     }));
-    EXPECT_CALL(context, ExecuteCommand("auditctl -l")).WillRepeatedly(Invoke([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(context, ExecuteShellCommand("auditctl -l")).WillRepeatedly(Invoke([&](const std::string&) -> Result<std::string> {
         if (applied)
         {
             return Error("Cannot list kernel rules", EIO);

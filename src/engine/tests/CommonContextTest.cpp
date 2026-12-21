@@ -18,7 +18,7 @@ protected:
 TEST_F(CommonContextTest, ExecuteCommand_Success)
 {
     Kompli::CommonContext ctx(nullptr, mContext.GetStatePath());
-    auto result = ctx.ExecuteCommand("echo test");
+    auto result = ctx.ExecuteShellCommand("echo test");
     EXPECT_TRUE(result);
     EXPECT_NE(result.Value().find("test"), std::string::npos);
 }
@@ -29,11 +29,11 @@ TEST_F(CommonContextTest, ExecuteCommand_EmptyOutput)
     for (const std::string command : {"true", "if false; then echo unused; fi"})
     {
         SCOPED_TRACE(command);
-        const auto result = context.ExecuteCommand(command);
+        const auto result = context.ExecuteShellCommand(command);
         ASSERT_TRUE(result.HasValue());
         EXPECT_TRUE(result.Value().empty());
     }
-    const auto failure = context.ExecuteCommand("exit 7");
+    const auto failure = context.ExecuteShellCommand("exit 7");
     ASSERT_FALSE(failure.HasValue());
     EXPECT_EQ(failure.Error().code, 7);
 }
@@ -41,10 +41,30 @@ TEST_F(CommonContextTest, ExecuteCommand_EmptyOutput)
 TEST_F(CommonContextTest, ExecuteCommand_Failure)
 {
     Kompli::CommonContext ctx(nullptr, mContext.GetStatePath());
-    auto result = ctx.ExecuteCommand("someinvalidcommand");
+    auto result = ctx.ExecuteShellCommand("someinvalidcommand");
     EXPECT_FALSE(result);
     auto err = result.Error();
     std::cout << "Error: code: " << err.code << " message: " << err.message << std::endl;
+}
+
+TEST_F(CommonContextTest, ExecuteCommandPassesEachArgumentLiterally)
+{
+    const auto executable = Kompli::MakeShellEscapedPath("/usr/bin/printf");
+    ASSERT_TRUE(executable.HasValue());
+    const Kompli::CommonContext context(nullptr, mContext.GetStatePath());
+    const auto result = context.ExecuteCommand(executable.Value(), {"<%s>", "", "two words", "a'b", "$HOME;*|<>\\", "one\ntwo"});
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(result.Value(), "<><two words><a'b><$HOME;*|<>\\><one\ntwo>");
+}
+
+TEST_F(CommonContextTest, ExecuteCommandRejectsNulBeforeDispatch)
+{
+    const auto executable = Kompli::MakeShellEscapedPath("/usr/bin/printf");
+    ASSERT_TRUE(executable.HasValue());
+    EXPECT_CALL(mContext, ExecuteShellCommand(testing::_)).Times(0);
+    const auto result = mContext.ExecuteCommand(executable.Value(), {std::string("a\0b", 3)});
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(result.Error().code, EINVAL);
 }
 
 TEST_F(CommonContextTest, GetFileContents_NotFound)

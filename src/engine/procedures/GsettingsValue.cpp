@@ -72,7 +72,7 @@ Result<Status> AuditGsettingsValue(const GsettingsValueParams& params, Indicator
         }
     }
 
-    Result<std::string> gsettingsType = context.ExecuteCommand("gsettings range \"" + escapedSchema + "\" \"" + escapedKey + "\"");
+    Result<std::string> gsettingsType = context.ExecuteShellCommand("gsettings range \"" + escapedSchema + "\" \"" + escapedKey + "\"");
     if (!gsettingsType.HasValue())
     {
         return Error("Failed to execute gsettings range command " + params.key + " error: " + gsettingsType.Error().message, gsettingsType.Error().code);
@@ -115,7 +115,7 @@ Result<Status> AuditGsettingsValue(const GsettingsValueParams& params, Indicator
         gsettingsCmd = std::string("gsettings writable \"" + escapedSchema + "\" \"" + escapedKey + "\"");
     }
 
-    Result<std::string> gsettingsOutput = context.ExecuteCommand(gsettingsCmd);
+    Result<std::string> gsettingsOutput = context.ExecuteShellCommand(gsettingsCmd);
     if (!gsettingsOutput.HasValue())
     {
         return Error("Failed to execute gsettings get command " + params.schema + " " + params.key + " error: " + gsettingsOutput.Error().message,
@@ -219,7 +219,7 @@ Result<Status> RemediateGsettingsValue(const GsettingsValueParams& params, Indic
     const auto schema = EscapeForShell(params.schema);
     const auto key = EscapeForShell(params.key);
     const auto value = EscapeForShell(params.value);
-    auto write = context.ExecuteCommand("gsettings set \"" + schema + "\" \"" + key + "\" \"" + value + "\"");
+    auto write = context.ExecuteShellCommand("gsettings set \"" + schema + "\" \"" + key + "\" \"" + value + "\"");
     if (!write.HasValue())
     {
         return Error("Failed to execute gsettings set " + params.schema + " " + params.key + ": " + write.Error().message, write.Error().code);

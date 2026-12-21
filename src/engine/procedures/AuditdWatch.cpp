@@ -124,7 +124,7 @@ bool MatchesWatch(const std::vector<std::string>& tokens, const AuditdWatchParam
 
 Result<std::vector<std::string>> RunningRules(ContextInterface& context)
 {
-    auto output = context.ExecuteCommand("auditctl -l");
+    auto output = context.ExecuteShellCommand("auditctl -l");
     if (!output.HasValue())
     {
         return output.Error();
@@ -223,7 +223,7 @@ Result<bool> CheckConflicts(const std::vector<std::string>& lines, const AuditdW
 
 Result<bool> CheckAuditStatus(ContextInterface& context, bool writable)
 {
-    auto status = context.ExecuteCommand("auditctl -s");
+    auto status = context.ExecuteShellCommand("auditctl -s");
     if (!status.HasValue())
     {
         return status.Error();
@@ -258,7 +258,7 @@ Result<bool> CheckAuditStatus(ContextInterface& context, bool writable)
 
 Result<bool> CheckLoader(ContextInterface& context)
 {
-    auto loader = context.ExecuteCommand(loaderCommand);
+    auto loader = context.ExecuteShellCommand(loaderCommand);
     if (!loader.HasValue())
     {
         return loader.Error();
@@ -274,7 +274,7 @@ Result<bool> CheckLoader(ContextInterface& context)
         return Error("Persistent audit watches require an effective auditd ExecStartPost using augenrules --load", ENOTSUP);
     }
 
-    auto dependencies = context.ExecuteCommand("systemctl show auditd.service --property=Requires --property=Wants --value");
+    auto dependencies = context.ExecuteShellCommand("systemctl show auditd.service --property=Requires --property=Wants --value");
     if (!dependencies.HasValue())
     {
         return dependencies.Error();
@@ -299,7 +299,7 @@ Result<bool> CheckLoader(ContextInterface& context)
     }
     for (const auto& property : {"LoadState", "Type", "After", "ExecStart"})
     {
-        auto value = context.ExecuteCommand("systemctl show " + unit + " --property=" + property + " --value");
+        auto value = context.ExecuteShellCommand("systemctl show " + unit + " --property=" + property + " --value");
         if (!value.HasValue())
         {
             return value.Error();
@@ -443,7 +443,7 @@ Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsT
         if (add)
         {
             attempted = true;
-            auto result = context.ExecuteCommand(WatchCommand(params, false));
+            auto result = context.ExecuteShellCommand(WatchCommand(params, false));
             if (!result.HasValue())
             {
                 return result.Error();
@@ -471,7 +471,7 @@ Result<Status> RemediateAuditdWatch(const AuditdWatchParams& params, IndicatorsT
         }
         else if (HasWatch(current.Value(), params, true))
         {
-            auto removed = context.ExecuteCommand(WatchCommand(params, true));
+            auto removed = context.ExecuteShellCommand(WatchCommand(params, true));
             if (!removed.HasValue())
             {
                 rollbackErrors += "runtime watch removal: " + removed.Error().message;

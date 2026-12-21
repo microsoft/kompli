@@ -266,7 +266,7 @@ Result<Status> RemediateFilesystemMountOption(const FilesystemMountOptionParams&
             // Note: test_mount is a fixed path from params (e.g., "/usr/bin/mount") validated by schema
             std::string escapedMountpoint = EscapeForShell(params.mountpoint);
             std::string command = context.GetSpecialFilePath("/sbin/mount") + " -o remount \"" + escapedMountpoint + "\"";
-            auto result = context.ExecuteCommand(command);
+            auto result = context.ExecuteShellCommand(command);
             if (!result.HasValue())
             {
                 return Error("Failed to remount " + params.mountpoint + ": " + result.Error().message, result.Error().code);

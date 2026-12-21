@@ -209,7 +209,7 @@ Result<bool> IsModuleAvailableInRunningKernel(const std::string& moduleName, Con
 
 Result<Status> IsKernelModuleBlocked(std::string moduleName, bool requireMask, IndicatorsTree& indicators, ContextInterface& context)
 {
-    Result<std::string> modprobeOutput = context.ExecuteCommand("modprobe --showconfig");
+    Result<std::string> modprobeOutput = context.ExecuteShellCommand("modprobe --showconfig");
     if (modprobeOutput.HasValue())
     {
 

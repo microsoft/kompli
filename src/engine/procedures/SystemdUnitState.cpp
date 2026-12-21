@@ -75,7 +75,7 @@ Result<Status> AuditSystemdUnitState(const SystemdUnitStateParams& params, Indic
         return Error("None of 'activeState subState loadState unitFileState unit' parameters are present");
     }
 
-    Result<std::string> systemCtlOutput = context.ExecuteCommand(systemCtlCmd);
+    Result<std::string> systemCtlOutput = context.ExecuteShellCommand(systemCtlCmd);
     if (!systemCtlOutput.HasValue())
     {
         OsConfigLogError(log, "Failed to execute systemctl command '%s': %s (code: %d)", systemCtlCmd.c_str(), systemCtlOutput.Error().message.c_str(),

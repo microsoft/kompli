@@ -7,6 +7,7 @@
 #include "FilesystemScanner.h"
 #include "Logging.h"
 #include "Result.h"
+#include "ShellEscapedPath.h"
 #include "Telemetry.h"
 
 #include <cstddef>
@@ -30,7 +31,9 @@ class ContextInterface
 {
 public:
     virtual ~ContextInterface() = 0;
-    virtual Result<std::string> ExecuteCommand(const std::string& cmd) const = 0;
+    Result<std::string> ExecuteCommand(const ShellEscapedPath& executable, const std::vector<std::string>& arguments = {}) const;
+    // For commands that intentionally use shell syntax. Never concatenate unquoted data.
+    virtual Result<std::string> ExecuteShellCommand(const std::string& cmd) const = 0;
     virtual Result<std::string> GetFileContents(const std::string& filePath) const = 0;
 
     // Syscall results and errno are preserved. Open supports only O_RDONLY (zero),

@@ -19,6 +19,12 @@ kompli design principles are the following:
 
 The main way to extend kompli is by developing new [procedures](../src/engine/procedures/).
 
+For engine commands that do not require shell syntax, use `ExecuteCommand` with
+a `ShellEscapedPath` from `MakeShellEscapedPath` and pass each argument
+separately. The path factory validates shell syntax, not filesystem trust.
+Reserve `ExecuteShellCommand` for intentional shell syntax such as pipelines
+and redirections; do not concatenate unquoted data into scripts.
+
 # 2. Overall kompli Architecture
 
 ## 2.1. Repository Layout

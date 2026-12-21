@@ -130,7 +130,7 @@ TEST_F(EnsureKernelModuleTest, FailedLsmodExecution)
         .WillRepeatedly(::testing::Return(Result<std::string>(Error("Failed to read /proc/modules", -1))));
 
     // Set up the expectation for the modprobe command
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -148,7 +148,7 @@ TEST_F(EnsureKernelModuleTest, FailedModprobeExecution)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
     // Set up the expectation for the modprobe command to fail
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand)))
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand)))
         .WillRepeatedly(::testing::Return(Result<std::string>(Error("Failed to execute modprobe", -1))));
 
     KernelModuleUnavailableParams params;
@@ -165,7 +165,7 @@ TEST_F(EnsureKernelModuleTest, RemediateCreatesManagedConfiguration)
     const std::string configPath = mContext.GetTempdirPath() + "/managed-modules.conf";
     mContext.SetSpecialFilePath(managedConfigPath, configPath);
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Invoke([configPath](const std::string&) {
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Invoke([configPath](const std::string&) {
         auto contents = ReadTestFile(configPath);
         return contents.HasValue() ? contents : Result<std::string>(modprobeNothingOutput);
     }));
@@ -191,7 +191,7 @@ TEST_F(EnsureKernelModuleTest, RemediatePreservesExistingManagedConfiguration)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(configPath))).WillOnce(::testing::Invoke([](const std::string& path) {
         return ReadTestFile(path);
     }));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Invoke([configPath](const std::string&) {
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Invoke([configPath](const std::string&) {
         auto contents = ReadTestFile(configPath);
         return contents.HasValue() ? contents : Result<std::string>(modprobeNothingOutput);
     }));
@@ -221,7 +221,7 @@ TEST_F(EnsureKernelModuleTest, RemediatePreservesPrefixModuleBlock)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(configPath))).WillOnce(::testing::Invoke([](const std::string& path) {
         return ReadTestFile(path);
     }));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Invoke([configPath](const std::string&) {
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Invoke([configPath](const std::string&) {
         auto contents = ReadTestFile(configPath);
         return contents.HasValue() ? contents : Result<std::string>(modprobeNothingOutput);
     }));
@@ -244,7 +244,7 @@ TEST_F(EnsureKernelModuleTest, RemediateRefusesToUnloadActiveModule)
     const std::string configPath = mContext.GetTempdirPath() + "/managed-modules.conf";
     mContext.SetSpecialFilePath(managedConfigPath, configPath);
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesPositiveOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::_)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::_)).Times(0);
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -266,7 +266,7 @@ TEST_F(EnsureKernelModuleTest, RemediateRejectsSymlinkedManagedConfiguration)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(configPath))).WillOnce(::testing::Invoke([](const std::string& path) {
         return ReadTestFile(path);
     }));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -289,7 +289,7 @@ TEST_F(EnsureKernelModuleTest, RemediateRollsBackExistingConfiguration)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(configPath))).WillOnce(::testing::Invoke([](const std::string& path) {
         return ReadTestFile(path);
     }));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -308,7 +308,7 @@ TEST_F(EnsureKernelModuleTest, RemediateRollsBackCreatedConfiguration)
     const std::string configPath = mContext.GetTempdirPath() + "/managed-modules.conf";
     mContext.SetSpecialFilePath(managedConfigPath, configPath);
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -337,7 +337,7 @@ TEST_F(EnsureKernelModuleTest, ModuleNotFoundInFilesystem)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesPositiveOutput)));
 
     // Set up the expectation for the modprobe command
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -355,7 +355,7 @@ TEST_F(EnsureKernelModuleTest, ModuleFoundInProcModules)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesPositiveOutput)));
 
     // Set up the expectation for the modprobe command
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -373,7 +373,7 @@ TEST_F(EnsureKernelModuleTest, NoAlias)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesPositiveOutput)));
 
     // Set up the expectation for the modprobe command with blocklist output
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlocklistOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlocklistOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -391,7 +391,7 @@ TEST_F(EnsureKernelModuleTest, NoBlocklist)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
     // Set up the expectation for the modprobe command with alias output
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeAliasOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeAliasOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -409,7 +409,7 @@ TEST_F(EnsureKernelModuleTest, ModuleBlocked)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
     // Set up the expectation for the modprobe command with blocked output
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -427,7 +427,7 @@ TEST_F(EnsureKernelModuleTest, OverlayedModuleNotBlocked)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
     // Set up the expectation for the modprobe command with blocked output
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -445,7 +445,7 @@ TEST_F(EnsureKernelModuleTest, OverlayedModuleBlocked)
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
     // Set up the expectation for the modprobe command with blocked overlay output
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOverlayOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOverlayOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -461,7 +461,7 @@ TEST_F(EnsureKernelModuleTest, DashModuleNameMatchesUnderscoreFilename)
     CreateModulesTree(mContext, {"firewire_core.ko"});
 
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "firewire-core";
@@ -478,7 +478,7 @@ TEST_F(EnsureKernelModuleTest, DashModuleNameNoMatchWhenFilenameIsDifferent)
     CreateModulesTree(mContext, {"usb_storage.ko"});
 
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "firewire-core";
@@ -495,7 +495,7 @@ TEST_F(EnsureKernelModuleTest, DashOverlayModuleMatchesUnderscoreFilename)
     CreateModulesTree(mContext, {"firewire_core_overlay.ko"});
 
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "firewire-core";
@@ -512,7 +512,7 @@ TEST_F(EnsureKernelModuleTest, UnderscoreModuleNameStillMatchesUnderscoreFilenam
     CreateModulesTree(mContext, {"usb_storage.ko"});
 
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";
@@ -526,7 +526,7 @@ TEST_F(EnsureKernelModuleTest, UnderscoreNameMatchesDashFilename)
 {
     CreateModulesTree(mContext, {"firewire-core.ko.xz"});
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
     KernelModuleUnavailableParams params;
     params.moduleName = "firewire_core";
     auto result = AuditKernelModuleUnavailable(params, indicators, mContext);
@@ -541,7 +541,7 @@ TEST_F(EnsureKernelModuleTest, UnderscoreNameRequiresMaskForRunningDashModule)
     const std::string blocked =
         "black"
         "list firewire-core\n";
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand)))
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand)))
         .WillOnce(::testing::Return(Result<std::string>(blocked)))
         .WillOnce(::testing::Return(Result<std::string>(blocked + "install firewire-core /bin/false\n")));
     KernelModuleUnavailableParams params;
@@ -560,7 +560,7 @@ TEST_F(EnsureKernelModuleTest, ExactDashFilenameStillMatches)
     CreateModulesTree(mContext, {"firewire-core.ko"});
 
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "firewire-core";
@@ -578,7 +578,7 @@ TEST_F(EnsureKernelModuleTest, ModuleOnlyInNonRunningKernelNeedsOnlyBlocklist)
 
     EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
     // Deny-listed but no install/mask line present.
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlocklistOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlocklistOutput)));
 
     KernelModuleUnavailableParams params;
     params.moduleName = "usb-storage";

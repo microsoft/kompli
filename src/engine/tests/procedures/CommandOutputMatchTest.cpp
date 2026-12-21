@@ -42,7 +42,8 @@ TEST_F(ExecuteCommandGrepTest, AuditInvalidCommand)
 
 TEST_F(ExecuteCommandGrepTest, AuditCommandFails)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr("iptables -L -n"))).WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr("iptables -L -n")))
+        .WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));
 
     CommandOutputMatchParams params;
     params.command = "iptables -L -n";
@@ -55,7 +56,7 @@ TEST_F(ExecuteCommandGrepTest, AuditCommandFails)
 
 TEST_F(ExecuteCommandGrepTest, AuditCommandMatches)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr("iptables -L -n"))).WillOnce(Return(Result<std::string>("test output")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr("iptables -L -n"))).WillOnce(Return(Result<std::string>("test output")));
 
     CommandOutputMatchParams params;
     params.command = "iptables -L -n";
@@ -68,7 +69,7 @@ TEST_F(ExecuteCommandGrepTest, AuditCommandMatches)
 
 TEST_F(ExecuteCommandGrepTest, AuditDmsetupTableCommand)
 {
-    EXPECT_CALL(mContext, ExecuteCommand("dmsetup table | grep -P -- \"crypt\" || (echo -n 'No match found'; exit 1)"))
+    EXPECT_CALL(mContext, ExecuteShellCommand("dmsetup table | grep -P -- \"crypt\" || (echo -n 'No match found'; exit 1)"))
         .WillOnce(Return(Result<std::string>("crypt output")));
 
     CommandOutputMatchParams params;
@@ -82,7 +83,7 @@ TEST_F(ExecuteCommandGrepTest, AuditDmsetupTableCommand)
 
 TEST_F(ExecuteCommandGrepTest, AuditExtendedRegex)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr("iptables -L -n"))).WillOnce(Return(Result<std::string>("test output")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr("iptables -L -n"))).WillOnce(Return(Result<std::string>("test output")));
 
     CommandOutputMatchParams params;
     params.command = "iptables -L -n";
@@ -96,8 +97,8 @@ TEST_F(ExecuteCommandGrepTest, AuditExtendedRegex)
 
 TEST_F(ExecuteCommandGrepTest, AuditWithAwkTransformation)
 {
-    EXPECT_CALL(mContext,
-        ExecuteCommand(::testing::HasSubstr("iptables -L -n | awk -S \"{print \\$1}\"  | grep -P -- \"test\" || (echo -n 'No match found'; exit 1)")))
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(
+                              "iptables -L -n | awk -S \"{print \\$1}\"  | grep -P -- \"test\" || (echo -n 'No match found'; exit 1)")))
         .WillOnce(Return(Result<std::string>("test output")));
 
     CommandOutputMatchParams params;
@@ -112,7 +113,7 @@ TEST_F(ExecuteCommandGrepTest, AuditWithAwkTransformation)
 
 TEST_F(ExecuteCommandGrepTest, AuditWithAwkAndExtendedRegex)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(
                               "iptables -L -n | awk -S \"{print \\$2}\"  | grep -E -- \"test.*pattern\" || (echo -n 'No match found'; exit 1)")))
         .WillOnce(Return(Result<std::string>("test matched pattern")));
 
@@ -130,7 +131,7 @@ TEST_F(ExecuteCommandGrepTest, AuditWithAwkAndExtendedRegex)
 TEST_F(ExecuteCommandGrepTest, AuditWithAwkSpecialCharactersEscaping)
 {
     // Test that special characters in awk command are properly escaped
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(
                               "iptables -L -n | awk -S \"/^Chain/ {print \\$2}\"  | grep -P -- \"INPUT\" || (echo -n 'No match found'; exit 1)")))
         .WillOnce(Return(Result<std::string>("INPUT")));
 
@@ -147,8 +148,8 @@ TEST_F(ExecuteCommandGrepTest, AuditWithAwkSpecialCharactersEscaping)
 TEST_F(ExecuteCommandGrepTest, AuditWithAwkComplexTransformation)
 {
     EXPECT_CALL(mContext,
-        ExecuteCommand(::testing::HasSubstr("uname | awk -S \"BEGIN{FS=\\\"\\\\n\\\"} {gsub(/\\\\s+/, \\\"\\\", \\$1); print \\$1}\"  | "
-                                            "grep -P -- \"Linux\" || (echo -n 'No match found'; exit 1)")))
+        ExecuteShellCommand(::testing::HasSubstr("uname | awk -S \"BEGIN{FS=\\\"\\\\n\\\"} {gsub(/\\\\s+/, \\\"\\\", \\$1); print \\$1}\"  | "
+                                                 "grep -P -- \"Linux\" || (echo -n 'No match found'; exit 1)")))
         .WillOnce(Return(Result<std::string>("Linux")));
 
     CommandOutputMatchParams params;
@@ -164,7 +165,7 @@ TEST_F(ExecuteCommandGrepTest, AuditWithAwkComplexTransformation)
 TEST_F(ExecuteCommandGrepTest, AuditWithEmptyAwkParameter)
 {
     // Test that empty awk parameter is handled correctly (should not add awk to pipeline)
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr("iptables -L -n | grep -P -- \"test\" || (echo -n 'No match found'; exit 1)")))
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr("iptables -L -n | grep -P -- \"test\" || (echo -n 'No match found'; exit 1)")))
         .WillOnce(Return(Result<std::string>("test output")));
 
     CommandOutputMatchParams params;
@@ -180,7 +181,7 @@ TEST_F(ExecuteCommandGrepTest, AuditWithEmptyAwkParameter)
 TEST_F(ExecuteCommandGrepTest, AuditWithAwkFailsAtGrep)
 {
     // Test that when awk transforms output and grep doesn't match, it returns NonCompliant
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(
                               "iptables -L -n | awk -S \"{print \\$3}\"  | grep -P -- \"nonexistent\" || (echo -n 'No match found'; exit 1)")))
         .WillOnce(Return(Result<std::string>(Error("Command execution failed", 1))));
 

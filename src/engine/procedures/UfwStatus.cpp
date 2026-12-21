@@ -14,7 +14,7 @@ namespace Kompli
 Result<Status> AuditUfwStatus(const UfwStatusParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {
     const auto* cmd = "ufw status verbose";
-    auto output = context.ExecuteCommand(cmd);
+    auto output = context.ExecuteShellCommand(cmd);
     if (!output.HasValue())
     {
         return indicators.NonCompliant("ufw not found: " + output.Error().message);

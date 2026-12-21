@@ -119,7 +119,7 @@ protected:
         DebianStack("session", {}, {"required pam_unix.so"});
         DebianStack("session-noninteractive", {}, {"required pam_unix.so"});
         debianProfiles = {"unix"};
-        EXPECT_CALL(context, ExecuteCommand(_)).WillRepeatedly(Invoke([this](const std::string& command) -> Result<std::string> {
+        EXPECT_CALL(context, ExecuteShellCommand(_)).WillRepeatedly(Invoke([this](const std::string& command) -> Result<std::string> {
             if (command.find(" --create --prefix=") != std::string::npos)
                 return RuntimeCommand();
             if (command.find("debconf-communicate") != std::string::npos)
@@ -253,7 +253,7 @@ protected:
             "password requisite pam_pwhistory.so use_authtok {include if \"with-pwhistory\"}\n"
             "password sufficient pam_unix.so use_authtok\n"
             "password required pam_deny.so\n";
-        EXPECT_CALL(context, ExecuteCommand(_)).WillRepeatedly(Invoke([this](const std::string& command) -> Result<std::string> {
+        EXPECT_CALL(context, ExecuteShellCommand(_)).WillRepeatedly(Invoke([this](const std::string& command) -> Result<std::string> {
             if (command.find(" --create --prefix=") != std::string::npos)
                 return RuntimeCommand();
             if (command.find(" current --raw") != std::string::npos)
@@ -393,7 +393,7 @@ protected:
                                                 "password sufficient pam_unix.so use_authtok\n"
                                                 "password required pam_deny.so\n";
         SetStacks(initialStack);
-        EXPECT_CALL(context, ExecuteCommand(_)).WillRepeatedly(Invoke([this](const std::string& command) -> Result<std::string> {
+        EXPECT_CALL(context, ExecuteShellCommand(_)).WillRepeatedly(Invoke([this](const std::string& command) -> Result<std::string> {
             if (command.find(" --create --prefix=") != std::string::npos)
                 return RuntimeCommand();
             if (command.find(" current --raw") != std::string::npos)
@@ -490,7 +490,7 @@ protected:
             context.SetSpecialFilePath(std::string("/etc/security/") + policy + ".conf", config);
         }
         EXPECT_CALL(context, GetFileContents(_)).WillRepeatedly(Invoke(Read));
-        EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
+        EXPECT_CALL(context, ExecuteShellCommand(_)).Times(0);
     }
 
     void SetBenchmarkHistoryParams()
@@ -847,7 +847,7 @@ TEST_F(PasswordPolicyOptionTest, BenchmarkHistoryAcceptsSuseQueryWithoutConfig)
     context.SetSpecialFilePath("/etc/os-release", context.MakeTempfile("ID=sles\nVERSION_ID=15\n"));
     context.SetSpecialFilePath("/usr/sbin/pam-config", "/mock/pam-config");
     ASSERT_EQ(0, unlink(config.c_str()));
-    EXPECT_CALL(context, ExecuteCommand("'/mock/pam-config' --query --pwhistory"))
+    EXPECT_CALL(context, ExecuteShellCommand("'/mock/pam-config' --query --pwhistory"))
         .WillOnce(testing::Return(std::string("password: remember=23\n")))
         .WillRepeatedly(testing::Return(std::string("password: remember = 24 enforce_for_root\n")));
     EXPECT_EQ(Status::NonCompliant, AuditPasswordPolicyOption(params, indicators, context).Value());
@@ -986,7 +986,7 @@ TEST_F(PasswordPolicyOptionTest, RejectsShortDebconfSelectionResponses)
     ManagedDebianFixture();
     for (const auto& reply : {"", "0"})
     {
-        EXPECT_CALL(context, ExecuteCommand(testing::HasSubstr("GET libpam-runtime/profiles"))).WillRepeatedly(Return(std::string(reply)));
+        EXPECT_CALL(context, ExecuteShellCommand(testing::HasSubstr("GET libpam-runtime/profiles"))).WillRepeatedly(Return(std::string(reply)));
         auto result = RemediatePasswordPolicyOption(params, indicators, context);
         ASSERT_FALSE(result.HasValue());
         EXPECT_NE(std::string::npos, result.Error().message.find("debconf PAM profile selection"));
@@ -1142,7 +1142,7 @@ TEST_F(PasswordPolicyOptionTest, RefusesUnsupportedVendorActivationWithoutRunnin
 {
     AuthselectFixture();
     context.SetSpecialFilePath("/etc/os-release", context.MakeTempfile("ID=sles\nVERSION_ID=15\n"));
-    EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(_)).Times(0);
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, ENOTSUP);
@@ -1154,7 +1154,7 @@ TEST_F(PasswordPolicyOptionTest, DoesNotTreatUnmanagedAzureModuleReferencesAsSaf
     AuthselectFixture();
     context.SetSpecialFilePath("/etc/os-release", context.MakeTempfile("ID=azurelinux\nVERSION_ID=3.0\n"));
     SetStacks(activatedStack);
-    EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(_)).Times(0);
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, ENOTSUP);
@@ -1174,7 +1174,7 @@ TEST_F(PasswordPolicyOptionTest, ValidatesExistingDebianPwqualityTokenFlowWithou
                           "password [success=1 default=ignore] pam_unix.so obscure use_authtok try_first_pass yescrypt\n"
                           "password requisite pam_deny.so\n"
                           "password required pam_permit.so\n";
-    EXPECT_CALL(context, ExecuteCommand(_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(_)).Times(0);
     auto result = RemediatePasswordPolicyOption(params, indicators, context);
     ASSERT_TRUE(result.HasValue()) << result.Error().message;
     EXPECT_EQ(result.Value(), Status::Compliant);
@@ -1419,7 +1419,7 @@ TEST_F(PasswordPolicyOptionTest, RealScopedTmpfilesCreationInAlternateRoot)
     context.SetSpecialFilePath("/var/run/faillock", runtimeDirectory);
     context.SetSpecialFilePath("/run/faillock", runtimeDirectory);
     context.SetSpecialFilePath("/etc/tmpfiles.d", tmpfilesDirectory);
-    EXPECT_CALL(context, ExecuteCommand(testing::HasSubstr(" --create --prefix="))).WillOnce(Invoke([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(context, ExecuteShellCommand(testing::HasSubstr(" --create --prefix="))).WillOnce(Invoke([&](const std::string&) -> Result<std::string> {
         const auto command = "/usr/bin/systemd-tmpfiles --root='" + root + "' --create --prefix=/run/faillock kompli-faillock.conf";
         return system(command.c_str()) == 0 ? Result<std::string>(std::string("scoped creation succeeded")) :
                                               Result<std::string>(Error("Scoped tmpfiles integration failed", EIO));
@@ -1562,7 +1562,7 @@ TEST_F(PrivilegedPasswordPolicyOptionTest, VendorSuseHistoryPreservesProvidersAn
                     << (std::string(type) == "password" ? password : std::string(type) + " required pam_unix.so\n");
                 ASSERT_EQ(0, symlink((name + "-pc").c_str(), (directory + "/" + name).c_str()));
             }
-            EXPECT_CALL(context, ExecuteCommand(_)).WillRepeatedly(Invoke([&](const std::string& command) -> Result<std::string> {
+            EXPECT_CALL(context, ExecuteShellCommand(_)).WillRepeatedly(Invoke([&](const std::string& command) -> Result<std::string> {
                 const auto target = remembered ? "32" : "24";
                 EXPECT_NE(command.find(std::string("--add --pwhistory --pwhistory-use_authtok --pwhistory-remember=") + target), std::string::npos);
                 std::ofstream(directory + "/common-password-pc")

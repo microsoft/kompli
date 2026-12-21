@@ -20,7 +20,7 @@ Result<Status> AuditRootPathSecurity(IndicatorsTree& indicators, ContextInterfac
     // -n (non-interactive) prevents sudo from blocking on a password prompt when the caller
     // lacks a cached credential; it fails immediately so kompli reports NonCompliant
     // instead of hanging on a tty.
-    auto rootEnv = context.ExecuteCommand("sudo -n -Hiu root env");
+    auto rootEnv = context.ExecuteShellCommand("sudo -n -Hiu root env");
     if (!rootEnv.HasValue())
     {
         return indicators.NonCompliant("Failed to run sudo: " + rootEnv.Error().message);

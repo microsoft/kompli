@@ -45,7 +45,7 @@ protected:
 
 TEST_F(EnsureFirewallOpenPortsTest, IptablesOpenPorts_GetOpenPortsFails_ReturnsError)
 {
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Error("Command failed", 1)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Error("Command failed", 1)));
 
     auto result = AuditIptablesOpenPorts(indicators, mockContext);
 
@@ -57,8 +57,8 @@ TEST_F(EnsureFirewallOpenPortsTest, IptablesOpenPorts_IptablesCommandFails_Retur
 {
     std::string ssOutput = CreateSSOutput({"tcp   LISTEN  0       128           0.0.0.0:80       0.0.0.0:*      users:((\"httpd\",pid=1234,fd=3))"});
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("iptables -L INPUT -v -n")).WillOnce(Return(Error("iptables: command not found", 127)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("iptables -L INPUT -v -n")).WillOnce(Return(Error("iptables: command not found", 127)));
 
     auto result = AuditIptablesOpenPorts(indicators, mockContext);
 
@@ -71,8 +71,8 @@ TEST_F(EnsureFirewallOpenPortsTest, IptablesOpenPorts_NoOpenPorts_ReturnsComplia
     std::string ssOutput = "Netid  State   Recv-Q Send-Q  Local Address:Port  Peer Address:Port  Process\n";
     std::string iptablesOutput = "Chain INPUT (policy ACCEPT 0 packets, 0 bytes)\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
 
     auto result = AuditIptablesOpenPorts(indicators, mockContext);
 
@@ -86,8 +86,8 @@ TEST_F(EnsureFirewallOpenPortsTest, IptablesOpenPorts_OnlyLocalPorts_ReturnsComp
         "tcp   LISTEN  0       128         127.0.0.1:443      0.0.0.0:*      users:((\"httpd\",pid=1234,fd=4))"});
     std::string iptablesOutput = "Chain INPUT (policy ACCEPT 0 packets, 0 bytes)\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
 
     auto result = AuditIptablesOpenPorts(indicators, mockContext);
 
@@ -104,8 +104,8 @@ TEST_F(EnsureFirewallOpenPortsTest, IptablesOpenPorts_AllPortsInIptables_Returns
         "    0     0 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:80\n"
         "    0     0 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:443\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
 
     auto result = AuditIptablesOpenPorts(indicators, mockContext);
 
@@ -121,8 +121,8 @@ TEST_F(EnsureFirewallOpenPortsTest, IptablesOpenPorts_PortNotInIptables_ReturnsN
         "Chain INPUT (policy ACCEPT 0 packets, 0 bytes)\n"
         "    0     0 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:80\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
 
     auto result = AuditIptablesOpenPorts(indicators, mockContext);
 
@@ -138,8 +138,8 @@ TEST_F(EnsureFirewallOpenPortsTest, IptablesOpenPorts_IgnoresIPv6Ports_ReturnsCo
         "Chain INPUT (policy ACCEPT 0 packets, 0 bytes)\n"
         "    0     0 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:443\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("iptables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(iptablesOutput)));
 
     auto result = AuditIptablesOpenPorts(indicators, mockContext);
 
@@ -151,7 +151,7 @@ TEST_F(EnsureFirewallOpenPortsTest, IptablesOpenPorts_IgnoresIPv6Ports_ReturnsCo
 
 TEST_F(EnsureFirewallOpenPortsTest, Ip6tablesOpenPorts_GetOpenPortsFails_ReturnsError)
 {
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Error("Command failed", 1)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Error("Command failed", 1)));
 
     auto result = AuditIp6tablesOpenPorts(indicators, mockContext);
 
@@ -163,8 +163,8 @@ TEST_F(EnsureFirewallOpenPortsTest, Ip6tablesOpenPorts_Ip6tablesCommandFails_Ret
 {
     std::string ssOutput = CreateSSOutput({"tcp   LISTEN  0       128              [::]:80          [::]:*      users:((\"httpd\",pid=1234,fd=3))"});
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ip6tables -L INPUT -v -n")).WillOnce(Return(Error("ip6tables: command not found", 127)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ip6tables -L INPUT -v -n")).WillOnce(Return(Error("ip6tables: command not found", 127)));
 
     auto result = AuditIp6tablesOpenPorts(indicators, mockContext);
 
@@ -181,8 +181,8 @@ TEST_F(EnsureFirewallOpenPortsTest, Ip6tablesOpenPorts_AllIPv6PortsInIp6tables_R
         "    0     0 ACCEPT     tcp      *      *       ::/0                 ::/0                 tcp dpt:80\n"
         "    0     0 ACCEPT     tcp      *      *       ::/0                 ::/0                 tcp dpt:443\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ip6tables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(ip6tablesOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ip6tables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(ip6tablesOutput)));
 
     auto result = AuditIp6tablesOpenPorts(indicators, mockContext);
 
@@ -198,8 +198,8 @@ TEST_F(EnsureFirewallOpenPortsTest, Ip6tablesOpenPorts_IPv6PortNotInIp6tables_Re
         "Chain INPUT (policy ACCEPT 0 packets, 0 bytes)\n"
         "    0     0 ACCEPT     tcp      *      *       ::/0                 ::/0                 tcp dpt:80\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ip6tables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(ip6tablesOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ip6tables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(ip6tablesOutput)));
 
     auto result = AuditIp6tablesOpenPorts(indicators, mockContext);
 
@@ -215,8 +215,8 @@ TEST_F(EnsureFirewallOpenPortsTest, Ip6tablesOpenPorts_IgnoresIPv4Ports_ReturnsC
         "Chain INPUT (policy ACCEPT 0 packets, 0 bytes)\n"
         "    0     0 ACCEPT     tcp      *      *       ::/0                 ::/0                 tcp dpt:443\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ip6tables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(ip6tablesOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ip6tables -L INPUT -v -n")).WillOnce(Return(Result<std::string>(ip6tablesOutput)));
 
     auto result = AuditIp6tablesOpenPorts(indicators, mockContext);
 
@@ -228,7 +228,7 @@ TEST_F(EnsureFirewallOpenPortsTest, Ip6tablesOpenPorts_IgnoresIPv4Ports_ReturnsC
 
 TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_GetOpenPortsFails_ReturnsError)
 {
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Error("Command failed", 1)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Error("Command failed", 1)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -240,8 +240,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_UfwCommandFails_ReturnsNonCompl
 {
     std::string ssOutput = CreateSSOutput({"tcp   LISTEN  0       128           0.0.0.0:80       0.0.0.0:*      users:((\"httpd\",pid=1234,fd=3))"});
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Error("ufw: command not found", 127)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Error("ufw: command not found", 127)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -258,8 +258,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_NoSeparatorInOutput_ReturnsNonC
         "Default: deny (incoming), allow (outgoing), disabled (routed)\n"
         "New profiles: skip\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -278,8 +278,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_NoOpenPorts_ReturnsCompliant)
         "\n"
         "--\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -301,8 +301,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_AllPortsInUfw_ReturnsCompliant)
         "80/tcp                     ALLOW IN    Anywhere\n"
         "443/tcp                    ALLOW IN    Anywhere\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -323,8 +323,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_IPv4PortNotInUfw_ReturnsNonComp
         "--\n"
         "80/tcp                     ALLOW IN    Anywhere\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -346,8 +346,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_IPv6PortsHandledCorrectly_Retur
         "80/tcp                     ALLOW IN    Anywhere (v6)\n"
         "443/tcp                    ALLOW IN    Anywhere (v6)\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -368,8 +368,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_IPv6PortNotInUfw_ReturnsNonComp
         "--\n"
         "80/tcp                     ALLOW IN    Anywhere (v6)\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -389,8 +389,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_PortWithoutProtocol_ParsedCorre
         "--\n"
         "22                         ALLOW IN    Anywhere\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -410,8 +410,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_DestinationPortFormat_ParsedCor
         "--\n"
         "192.168.1.100 3306/tcp    ALLOW IN    192.168.1.0/24\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -431,8 +431,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_OnlyLocalPorts_ReturnsCompliant
         "\n"
         "--\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -454,8 +454,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_MalformedUfwLines_SkippedGracef
         "80/tcp                     ALLOW IN    Anywhere\n"
         "another invalid line\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -468,8 +468,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_UFW_Inactive)
     std::string ssOutput = CreateSSOutput({"tcp   LISTEN  0       128           0.0.0.0:80       0.0.0.0:*      users:((\"httpd\",pid=1234,fd=3))"});
     std::string ufwOutput = "Status: inactive\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
 
@@ -482,8 +482,8 @@ TEST_F(EnsureFirewallOpenPortsTest, UfwOpenPorts_UFW_InvalidStatus_ReturnsNonCom
     std::string ssOutput = CreateSSOutput({"tcp   LISTEN  0       128           0.0.0.0:80       0.0.0.0:*      users:((\"httpd\",pid=1234,fd=3))"});
     std::string ufwOutput = "Status: ?\n";
 
-    EXPECT_CALL(mockContext, ExecuteCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
-    EXPECT_CALL(mockContext, ExecuteCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ss -ptuln")).WillOnce(Return(Result<std::string>(ssOutput)));
+    EXPECT_CALL(mockContext, ExecuteShellCommand("ufw status verbose")).WillOnce(Return(Result<std::string>(ufwOutput)));
 
     auto result = AuditUfwOpenPorts(indicators, mockContext);
     ASSERT_TRUE(result.HasValue());

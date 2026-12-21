@@ -328,7 +328,7 @@ Result<PamActivation> ActivatePam(const PasswordPolicyOptionParams& params, Cont
             ENOTSUP);
     }
     activation.command = "\"" + executable + "\"";
-    auto current = context.ExecuteCommand(activation.command + " current --raw");
+    auto current = context.ExecuteShellCommand(activation.command + " current --raw");
     if (!current.HasValue() || TrimWhiteSpaces(current.Value()).empty())
     {
         return Error("No existing authselect selection; refusing to choose an authentication provider", ENOTSUP);
@@ -339,7 +339,7 @@ Result<PamActivation> ActivatePam(const PasswordPolicyOptionParams& params, Cont
     {
         return Error("Invalid authselect profile identifier", EINVAL);
     }
-    auto checked = context.ExecuteCommand(activation.command + " check");
+    auto checked = context.ExecuteShellCommand(activation.command + " check");
     if (!checked.HasValue())
     {
         return Error("Existing PAM configuration does not pass authselect check; refusing to overwrite local changes", ENOTSUP);
@@ -353,7 +353,7 @@ Result<PamActivation> ActivatePam(const PasswordPolicyOptionParams& params, Cont
     {
         return Error("Authselect feature is enabled but PAM policy is not usable; repair the selected profile", ENOTSUP);
     }
-    auto features = context.ExecuteCommand(activation.command + " list-features \"" + profile + "\"");
+    auto features = context.ExecuteShellCommand(activation.command + " list-features \"" + profile + "\"");
     if (!features.HasValue() || !HasWord(features.Value(), feature))
     {
         return Error("Selected authselect profile does not support " + feature, ENOTSUP);
@@ -365,15 +365,15 @@ Result<PamActivation> ActivatePam(const PasswordPolicyOptionParams& params, Cont
     }
     activation.backup = "kompli-password-" + std::to_string(getpid()) + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     // apply-changes creates a vendor backup before enable-feature is attempted.
-    auto backup = context.ExecuteCommand(activation.command + " apply-changes --backup=" + activation.backup);
+    auto backup = context.ExecuteShellCommand(activation.command + " apply-changes --backup=" + activation.backup);
     if (!backup.HasValue())
     {
         auto restored = RestorePam(activation, context);
         return restored.HasValue() ? backup.Error() : Error("Authselect backup/apply failed; rollback failed: " + restored.Error().message, EIO);
     }
-    auto enabled = context.ExecuteCommand(activation.command + " enable-feature " + feature);
-    auto selection = context.ExecuteCommand(activation.command + " current --raw");
-    auto validation = context.ExecuteCommand(activation.command + " check");
+    auto enabled = context.ExecuteShellCommand(activation.command + " enable-feature " + feature);
+    auto selection = context.ExecuteShellCommand(activation.command + " current --raw");
+    auto validation = context.ExecuteShellCommand(activation.command + " check");
     const auto selectedProfile =
         selection.HasValue() ? TrimWhiteSpaces(selection.Value()).substr(0, TrimWhiteSpaces(selection.Value()).find_first_of(" \t\r\n")) : "";
     bool preserved = selectedProfile == profile && selection.HasValue() && HasWord(selection.Value(), feature);
@@ -393,9 +393,9 @@ Result<PamActivation> ActivatePam(const PasswordPolicyOptionParams& params, Cont
     }
     if (!enabled.HasValue() || !validation.HasValue() || !preserved)
     {
-        auto restored = context.ExecuteCommand(activation.command + " backup-restore " + activation.backup);
-        auto state = context.ExecuteCommand(activation.command + " current --raw");
-        auto check = context.ExecuteCommand(activation.command + " check");
+        auto restored = context.ExecuteShellCommand(activation.command + " backup-restore " + activation.backup);
+        auto state = context.ExecuteShellCommand(activation.command + " current --raw");
+        auto check = context.ExecuteShellCommand(activation.command + " check");
         if (!restored.HasValue() || !state.HasValue() || TrimWhiteSpaces(state.Value()) != activation.originalSelection || !check.HasValue())
         {
             return Error("PAM activation failed; authselect rollback failed", EIO);
@@ -411,9 +411,9 @@ Result<bool> RestorePam(const PamActivation& activation, ContextInterface& conte
     {
         return true;
     }
-    auto restored = context.ExecuteCommand(activation.command + " backup-restore " + activation.backup);
-    auto state = context.ExecuteCommand(activation.command + " current --raw");
-    auto check = context.ExecuteCommand(activation.command + " check");
+    auto restored = context.ExecuteShellCommand(activation.command + " backup-restore " + activation.backup);
+    auto state = context.ExecuteShellCommand(activation.command + " current --raw");
+    auto check = context.ExecuteShellCommand(activation.command + " check");
     if (!restored.HasValue() || !state.HasValue() || TrimWhiteSpaces(state.Value()) != activation.originalSelection || !check.HasValue())
     {
         return Error("Authselect rollback failed to restore prior profile and features", EIO);
@@ -1009,7 +1009,7 @@ Result<bool> RollbackManagedPolicy(ManagedPolicyTransaction& transaction, Contex
     {
         const auto command = transaction.authselect.empty() ? transaction.debian + " --package --disable " + transaction.newlyEnabled :
                                                               transaction.authselect + " backup-restore " + QuotePolicy(transaction.backup);
-        auto vendor = context.ExecuteCommand(command);
+        auto vendor = context.ExecuteShellCommand(command);
         if (!vendor.HasValue())
         {
             errors += vendor.Error().message + "; ";
@@ -1038,16 +1038,16 @@ Result<bool> RollbackManagedPolicy(ManagedPolicyTransaction& transaction, Contex
     }
     if (!transaction.originalProfiles.empty())
     {
-        auto restored = context.ExecuteCommand("printf '%s\\n' " + QuotePolicy("SET libpam-runtime/profiles " + transaction.originalProfiles) +
-                                               " | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
+        auto restored = context.ExecuteShellCommand("printf '%s\\n' " + QuotePolicy("SET libpam-runtime/profiles " + transaction.originalProfiles) +
+                                                    " | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
         if (!restored.HasValue() || restored->find("0 ") != 0)
         {
             errors += "Cannot restore debconf selected profiles; ";
         }
         for (const auto& setting : transaction.debconfState)
         {
-            auto metadata = context.ExecuteCommand("printf '%s\\n' " + QuotePolicy(setting.first + " " + setting.second) +
-                                                   " | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
+            auto metadata = context.ExecuteShellCommand("printf '%s\\n' " + QuotePolicy(setting.first + " " + setting.second) +
+                                                        " | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
             if (!metadata.HasValue() || metadata->find("0 ") != 0)
             {
                 errors += "Cannot restore debconf metadata; ";
@@ -1320,7 +1320,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     }
     transaction.authselect = QuotePolicy(executable);
     transaction.backup = "kompli-preserved-" + std::to_string(getpid()) + "-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    auto current = context.ExecuteCommand(transaction.authselect + " current --raw");
+    auto current = context.ExecuteShellCommand(transaction.authselect + " current --raw");
     const auto selection = current.HasValue() ? TrimWhiteSpaces(current.Value()) : "";
     struct stat selectionMetadata
     {
@@ -1336,7 +1336,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     }
     if (!selection.empty())
     {
-        auto check = context.ExecuteCommand(transaction.authselect + " check");
+        auto check = context.ExecuteShellCommand(transaction.authselect + " check");
         if (!check.HasValue())
         {
             return Error("Existing authselect selection contains administrator edits; adoption refused", ENOTSUP);
@@ -1497,7 +1497,8 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     }
     else
     {
-        auto copied = context.ExecuteCommand(transaction.authselect + " create-profile " + QuotePolicy(transaction.backup) + " --base-on " + QuotePolicy(base));
+        auto copied =
+            context.ExecuteShellCommand(transaction.authselect + " create-profile " + QuotePolicy(transaction.backup) + " --base-on " + QuotePolicy(base));
         std::unique_ptr<DIR, int (*)(DIR*)> directory(opendir(transaction.profileDirectory.c_str()), closedir);
         if (!directory)
         {
@@ -1557,14 +1558,14 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     auto feature = params.policy == "pwquality" ? "" : "with-" + params.policy;
     if (!feature.empty() && !HasWord(oldFeatures, feature))
     {
-        auto available = context.ExecuteCommand(transaction.authselect + " list-features " + QuotePolicy(profile));
+        auto available = context.ExecuteShellCommand(transaction.authselect + " list-features " + QuotePolicy(profile));
         if (!available.HasValue() || !HasWord(available.Value(), feature))
         {
             return Error("Copied vendor profile does not support the requested PAM feature", ENOTSUP);
         }
     }
     const auto features = oldFeatures + (feature.empty() || HasWord(oldFeatures, feature) ? "" : " " + feature);
-    auto generatedNss = context.ExecuteCommand(transaction.authselect + " test --nsswitch " + QuotePolicy(profile) + " " + features);
+    auto generatedNss = context.ExecuteShellCommand(transaction.authselect + " test --nsswitch " + QuotePolicy(profile) + " " + features);
     if (!generatedNss.HasValue())
     {
         return generatedNss.Error();
@@ -1593,7 +1594,7 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
     {
         return Error("Vendor profile would change NSS providers or actions; adoption refused", ENOTSUP);
     }
-    auto generatedPam = context.ExecuteCommand(transaction.authselect + " test --system-auth --password-auth " + QuotePolicy(profile) + " " + features);
+    auto generatedPam = context.ExecuteShellCommand(transaction.authselect + " test --system-auth --password-auth " + QuotePolicy(profile) + " " + features);
     if (!generatedPam.HasValue())
     {
         return generatedPam.Error();
@@ -1617,15 +1618,15 @@ Result<bool> ManagedAuthselect(ManagedPolicyTransaction& transaction, const Pass
         return validated.Error();
     }
     transaction.vendorAttempted = true;
-    auto selected = context.ExecuteCommand(transaction.authselect + " select " + QuotePolicy(profile) + " " + features +
-                                           (selection.empty() ? " --force" : "") + " --backup=" + QuotePolicy(transaction.backup));
+    auto selected = context.ExecuteShellCommand(transaction.authselect + " select " + QuotePolicy(profile) + " " + features +
+                                                (selection.empty() ? " --force" : "") + " --backup=" + QuotePolicy(transaction.backup));
     if (!selected.HasValue())
     {
         return selected.Error();
     }
-    auto check = context.ExecuteCommand(transaction.authselect + " check");
+    auto check = context.ExecuteShellCommand(transaction.authselect + " check");
     auto postNss = context.GetFileContents(context.GetSpecialFilePath("/etc/nsswitch.conf"));
-    auto postSelection = context.ExecuteCommand(transaction.authselect + " current --raw");
+    auto postSelection = context.ExecuteShellCommand(transaction.authselect + " current --raw");
     if (!check.HasValue() || !postNss.HasValue() || normalizeNss(postNss.Value()) != normalizeNss(nss.Value()) || !postSelection.HasValue() ||
         !HasWord(postSelection.Value(), profile))
     {
@@ -1915,8 +1916,8 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
         return Error("Installed pam-auth-update is required", ENOENT);
     }
     transaction.debian = "DEBIAN_FRONTEND=noninteractive " + QuotePolicy(executable);
-    auto current =
-        context.ExecuteCommand("printf 'GET libpam-runtime/profiles\\n' | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
+    auto current = context.ExecuteShellCommand(
+        "printf 'GET libpam-runtime/profiles\\n' | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
     auto selections = current.HasValue() ? DebianSelections(current.Value()) : Result<DebianProfileSelection>(current.Error());
     if (!selections.HasValue())
     {
@@ -1962,8 +1963,8 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
     for (const auto& setting : std::map<std::string, std::string>{{"FGET libpam-runtime/profiles seen", "FSET libpam-runtime/profiles seen"},
              {"GET libpam-runtime/override", "SET libpam-runtime/override"}, {"FGET libpam-runtime/override seen", "FSET libpam-runtime/override seen"}})
     {
-        auto value = context.ExecuteCommand("printf '%s\\n' " + QuotePolicy(setting.first) +
-                                            " | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
+        auto value = context.ExecuteShellCommand("printf '%s\\n' " + QuotePolicy(setting.first) +
+                                                 " | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
         if (!value.HasValue() || value->find("0 ") != 0)
         {
             return Error("Cannot snapshot pam-auth-update debconf metadata", EIO);
@@ -2100,13 +2101,13 @@ Result<bool> ManagedDebian(ManagedPolicyTransaction& transaction, const Password
         }
     }
     transaction.vendorAttempted = true;
-    auto generated = context.ExecuteCommand(transaction.debian + " --package --enable " + transaction.debianProfiles);
+    auto generated = context.ExecuteShellCommand(transaction.debian + " --package --enable " + transaction.debianProfiles);
     if (!generated.HasValue())
     {
         return generated.Error();
     }
-    auto post =
-        context.ExecuteCommand("printf 'GET libpam-runtime/profiles\\n' | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
+    auto post = context.ExecuteShellCommand(
+        "printf 'GET libpam-runtime/profiles\\n' | DEBIAN_FRONTEND=noninteractive LC_ALL=C debconf-communicate libpam-runtime");
     auto postSelections = post.HasValue() ? DebianSelections(post.Value()) : Result<DebianProfileSelection>(post.Error());
     auto expected = selections->names;
     std::istringstream enabled(transaction.debianProfiles);
@@ -2197,7 +2198,7 @@ Result<bool> ManagedSuseHistory(ManagedPolicyTransaction& transaction, const Pas
         }
     }
     const auto option = "--pwhistory-" + params.option + (IsFlag(params) ? "" : "=" + effective.value);
-    auto generated = context.ExecuteCommand(QuotePolicy(executable) + " --add --pwhistory --pwhistory-use_authtok " + option);
+    auto generated = context.ExecuteShellCommand(QuotePolicy(executable) + " --add --pwhistory --pwhistory-use_authtok " + option);
     if (!generated.HasValue())
         return generated.Error();
     for (const auto& stack : original)
@@ -2428,7 +2429,7 @@ Result<bool> EnsureFaillockRuntime(ManagedPolicyTransaction& transaction, const 
         if (access(executable.c_str(), X_OK) != 0)
             return Error("Installed systemd-tmpfiles is required for faillock boot lifecycle", ENOENT);
         transaction.createdDirectories.push_back(path);
-        auto created = context.ExecuteCommand(QuotePolicy(executable) + " --create --prefix=" + QuotePolicy(prefix) + " " + QuotePolicy(profile));
+        auto created = context.ExecuteShellCommand(QuotePolicy(executable) + " --create --prefix=" + QuotePolicy(prefix) + " " + QuotePolicy(profile));
         if (!created.HasValue())
             return created.Error();
         struct stat current
@@ -2564,7 +2565,7 @@ Result<bool> EnsureHistoryDatabase(ManagedPolicyTransaction& transaction, const 
             executable = context.GetSpecialFilePath("/sbin/restorecon");
         if (access(executable.c_str(), X_OK) != 0)
             return Error("Vendor restorecon is required to label a new history database on SELinux", ENOENT);
-        auto labeled = context.ExecuteCommand(QuotePolicy(executable) + " -- " + QuotePolicy(path));
+        auto labeled = context.ExecuteShellCommand(QuotePolicy(executable) + " -- " + QuotePolicy(path));
         if (!labeled.HasValue())
             return labeled.Error();
     }
@@ -2688,7 +2689,7 @@ Result<Status> AuditHistoryConfig(const PasswordPolicyOptionParams& params, Indi
         return distribution.Error();
     if (distribution->distribution == LinuxDistribution::SUSE && !configured)
     {
-        auto query = context.ExecuteCommand(QuotePolicy(context.GetSpecialFilePath("/usr/sbin/pam-config")) + " --query --pwhistory");
+        auto query = context.ExecuteShellCommand(QuotePolicy(context.GetSpecialFilePath("/usr/sbin/pam-config")) + " --query --pwhistory");
         if (!query.HasValue())
         {
             if (query.Error().code == 1 || query.Error().code == 127)

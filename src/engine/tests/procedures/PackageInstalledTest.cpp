@@ -93,9 +93,9 @@ protected:
 
 TEST_F(PackageInstalledTest, DetectDpkgPackageManager)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(dpkgDetectOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(dpkgDetectOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -109,9 +109,9 @@ TEST_F(PackageInstalledTest, DetectDpkgPackageManager)
 
 TEST_F(PackageInstalledTest, DetectRpmPackageManager)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmDetectCommand))).WillRepeatedly(Return(Result<std::string>(rpmDetectOutput)));
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmDetectCommand))).WillRepeatedly(Return(Result<std::string>(rpmDetectOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -125,8 +125,8 @@ TEST_F(PackageInstalledTest, DetectRpmPackageManager)
 
 TEST_F(PackageInstalledTest, NoPackageManagerDetected)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -139,9 +139,9 @@ TEST_F(PackageInstalledTest, NoPackageManagerDetected)
 
 TEST_F(PackageInstalledTest, SpecifiedPackageManagerOverridesDetection)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmDetectCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -155,7 +155,7 @@ TEST_F(PackageInstalledTest, SpecifiedPackageManagerOverridesDetection)
 
 TEST_F(PackageInstalledTest, RpmPackageExists)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
     PackageInstalledParams params;
     params.packageName = "sample-package";
     params.packageManager = PackageManagerType::RPM;
@@ -167,7 +167,7 @@ TEST_F(PackageInstalledTest, RpmPackageExists)
 
 TEST_F(PackageInstalledTest, RpmPackageDoesNotExist)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithoutPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithoutPackageOutput)));
     PackageInstalledParams params;
     params.packageName = "sample-package";
     params.packageManager = PackageManagerType::RPM;
@@ -179,7 +179,7 @@ TEST_F(PackageInstalledTest, RpmPackageDoesNotExist)
 
 TEST_F(PackageInstalledTest, DpkgPackageExists)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
     PackageInstalledParams params;
     params.packageName = "sample-package";
     params.packageManager = PackageManagerType::DPKG;
@@ -191,7 +191,7 @@ TEST_F(PackageInstalledTest, DpkgPackageExists)
 
 TEST_F(PackageInstalledTest, DpkgPackageDoesNotExist)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithoutPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithoutPackageOutput)));
     PackageInstalledParams params;
     params.packageName = "sample-package";
     params.packageManager = PackageManagerType::DPKG;
@@ -203,7 +203,7 @@ TEST_F(PackageInstalledTest, DpkgPackageDoesNotExist)
 
 TEST_F(PackageInstalledTest, RpmCommandFails)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
     PackageInstalledParams params;
     params.packageName = "sample-package";
     params.packageManager = PackageManagerType::RPM;
@@ -215,7 +215,7 @@ TEST_F(PackageInstalledTest, RpmCommandFails)
 
 TEST_F(PackageInstalledTest, DpkgCommandFails)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
     PackageInstalledParams params;
     params.packageName = "sample-package";
     params.packageManager = PackageManagerType::DPKG;
@@ -228,7 +228,7 @@ TEST_F(PackageInstalledTest, DpkgCommandFails)
 TEST_F(PackageInstalledTest, UseCacheWhenAvailable)
 {
     time_t now = time(nullptr);
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).Times(0); // it should never be called
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).Times(0); // it should never be called
     CreateCacheFile("rpm", now, {{"package1", "1.0.0-1"}, {"package2", "2.1.0-2"}, {"sample-package", "3.1.4-5"}, {"mysql-server", "5.7.32-1"}});
 
     PackageInstalledParams params;
@@ -246,7 +246,7 @@ TEST_F(PackageInstalledTest, UseStaleCache)
     CreateCacheFile("rpm", staleTime,
         {{"sample-package", "3.1.4-5"}, {"package1", "1.0.0-1"}, {"package2", "2.1.0-2"}, {"old-package", "0.9.0-1"}, {"mysql-server", "5.7.32-1"}});
 
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(Error("Command failed", 1))));
     PackageInstalledParams params;
     params.packageName = "sample-package";
     params.packageManager = PackageManagerType::RPM;
@@ -261,7 +261,7 @@ TEST_F(PackageInstalledTest, RefreshStaleCache)
     time_t staleTime = time(nullptr) - 4000; // Over PACKAGELIST_TTL (3000)
     CreateCacheFile("rpm", staleTime, {{"package1", "1.0.0-1"}, {"package2", "2.1.0-2"}, {"old-package", "0.9.0-1"}, {"mysql-server", "5.7.32-1"}});
 
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -277,7 +277,7 @@ TEST_F(PackageInstalledTest, PackageManagerMismatch)
     time_t now = time(nullptr);
     CreateCacheFile("dpkg", now, {{"package1", "1.2.3-4"}, {"package2", "2.0.0-1"}, {"sample-package", "3.1.4-2"}, {"mysql-server", "5.7.32-1"}});
 
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -295,7 +295,7 @@ TEST_F(PackageInstalledTest, InvalidCacheFormat)
     cache << "This is not a valid cache file format" << std::endl;
     cache.close();
 
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -315,7 +315,7 @@ TEST_F(PackageInstalledTest, CacheWithInvalidTimestamp)
     cache << "sample-package 3.1.4" << std::endl;
     cache.close();
 
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -332,7 +332,7 @@ TEST_F(PackageInstalledTest, CacheTooStale)
     CreateCacheFile("rpm", veryStaleTime,
         {{"package1", "1.0.0-1"}, {"package2", "2.1.0-2"}, {"sample-package", "3.1.4-5"}, {"mysql-server", "5.7.32-1"}});
 
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -345,7 +345,7 @@ TEST_F(PackageInstalledTest, CacheTooStale)
 
 TEST_F(PackageInstalledTest, CachePathBroken)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -359,7 +359,7 @@ TEST_F(PackageInstalledTest, CachePathBroken)
 // Version checking tests
 TEST_F(PackageInstalledTest, MinVersionRequiredAndMet_Rpm)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -373,7 +373,7 @@ TEST_F(PackageInstalledTest, MinVersionRequiredAndMet_Rpm)
 
 TEST_F(PackageInstalledTest, MinVersionRequiredAndNotMet_Rpm)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -387,7 +387,7 @@ TEST_F(PackageInstalledTest, MinVersionRequiredAndNotMet_Rpm)
 
 TEST_F(PackageInstalledTest, MinVersionRequiredExactMatch_Rpm)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -401,7 +401,7 @@ TEST_F(PackageInstalledTest, MinVersionRequiredExactMatch_Rpm)
 
 TEST_F(PackageInstalledTest, MinVersionRequiredAndMet_Dpkg)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -415,7 +415,7 @@ TEST_F(PackageInstalledTest, MinVersionRequiredAndMet_Dpkg)
 
 TEST_F(PackageInstalledTest, MinVersionRequiredAndNotMet_Dpkg)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -429,7 +429,7 @@ TEST_F(PackageInstalledTest, MinVersionRequiredAndNotMet_Dpkg)
 
 TEST_F(PackageInstalledTest, MinVersionRequiredExactMatch_Dpkg)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(dpkgCommand))).WillRepeatedly(Return(Result<std::string>(dpkgWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -443,7 +443,7 @@ TEST_F(PackageInstalledTest, MinVersionRequiredExactMatch_Dpkg)
 
 TEST_F(PackageInstalledTest, PackageNotInstalledWithMinVersion)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithoutPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithoutPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -460,7 +460,7 @@ TEST_F(PackageInstalledTest, ComplexVersionComparison_Rpm)
 {
     // Test with more complex version strings
     std::string complexRpmOutput = "package1 1.0.0-1\ncomplex-package 2.4.1-rc3\nmysql-server 8.0.25-1\npackage5 1.5.0-3\n";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(complexRpmOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(complexRpmOutput)));
 
     PackageInstalledParams params;
     params.packageName = "complex-package";
@@ -476,7 +476,7 @@ TEST_F(PackageInstalledTest, ComplexVersionComparisonFails_Rpm)
 {
     // Test with more complex version strings
     std::string complexRpmOutput = "package1 1.0.0-1\ncomplex-package 2.3.5-beta\nmysql-server 8.0.25-1\npackage5 1.5.0-3\n";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(complexRpmOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(complexRpmOutput)));
 
     PackageInstalledParams params;
     params.packageName = "complex-package";
@@ -493,7 +493,7 @@ TEST_F(PackageInstalledTest, VersionComparisonWithCache)
     time_t now = time(nullptr);
     CreateCacheFile("rpm", now, {{"package1", "1.0.0-1"}, {"version-test", "2.5.1-2"}, {"mysql-server", "5.7.32-1"}});
 
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).Times(0); // Should use cache
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).Times(0); // Should use cache
 
     PackageInstalledParams params;
     params.packageName = "version-test";
@@ -510,7 +510,7 @@ TEST_F(PackageInstalledTest, VersionComparisonWithCacheFails)
     time_t now = time(nullptr);
     CreateCacheFile("rpm", now, {{"package1", "1.0.0-1"}, {"version-test", "2.4.9-1"}, {"mysql-server", "5.7.32-1"}});
 
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).Times(0); // Should use cache
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).Times(0); // Should use cache
 
     PackageInstalledParams params;
     params.packageName = "version-test";
@@ -524,7 +524,7 @@ TEST_F(PackageInstalledTest, VersionComparisonWithCacheFails)
 
 TEST_F(PackageInstalledTest, EmptyMinVersionIsIgnored)
 {
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(rpmWithPackageOutput)));
 
     PackageInstalledParams params;
     params.packageName = "sample-package";
@@ -539,7 +539,7 @@ TEST_F(PackageInstalledTest, EmptyMinVersionIsIgnored)
 TEST_F(PackageInstalledTest, NumericVersionComparison)
 {
     std::string numericVersionOutput = "numeric1 1.2.3-1\nnumeric2 1.10.0-2\nnumeric3 2.0.0-1\npackage5 1.5.0-3\n";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(numericVersionOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(numericVersionOutput)));
 
     // Test that 1.10.0-2 > 1.2.3-1 (numeric comparison, not string comparison)
     PackageInstalledParams params;
@@ -556,7 +556,7 @@ TEST_F(PackageInstalledTest, MixedAlphanumericVersionComparison)
 {
     // Test mixed alphanumeric version comparison
     std::string mixedVersionOutput = "mixed1 1.0a-1\nmixed2 1.0b-1\nmixed3 1.0.1-2\npackage5 1.5.0-3\n";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(mixedVersionOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(mixedVersionOutput)));
 
     // Test that 1.0.1-2 > 1.0b-1 (numeric part comes before alphabetic)
     PackageInstalledParams params;
@@ -573,7 +573,7 @@ TEST_F(PackageInstalledTest, AlphaOnlyVersionComparison)
 {
     // Test mixed alphanumeric version comparison
     std::string mixedVersionOutput = "mixed1 1.0a-1\nmixed2 1.0b-1\nmixed3 1.0.1-2\npackage5 1.5.0-3\nalpha 1.beta.3-5";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(mixedVersionOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(mixedVersionOutput)));
 
     // Test that 1.beta.3-5 > 1.alpha.0-1 (beta > alpha alphabetically)
     PackageInstalledParams params;
@@ -590,7 +590,7 @@ TEST_F(PackageInstalledTest, LongerVersionComparison)
 {
     // Test mixed alphanumeric version comparison
     std::string mixedVersionOutput = "mixed1 1.0a-1\nmixed2 1.0b-1\nmixed3 1.0.1-2\npackage5 1.5.0-3\nalpha 1.beta.3.7.1-5";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(mixedVersionOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(mixedVersionOutput)));
 
     // Test that 1.beta.3-5 > 1.alpha.0-1 (beta > alpha alphabetically)
     PackageInstalledParams params;
@@ -608,7 +608,7 @@ TEST_F(PackageInstalledTest, EpochVersionComparison_Rpm)
     // Test epoch version comparison - epoch takes precedence over version and release
     std::string epochVersionOutput =
         "package1 1.0.0-1\nepoch-package 2:1.0.0-1\nepoch-package2 1:2.0.0-1\nno-epoch-package 3.0.0-1\npackage5 1.5.0-3\n";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(epochVersionOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(epochVersionOutput)));
 
     // Test that epoch:version-release comparison works correctly
     // epoch-package has epoch 2, so 2:1.0.0-1 should be greater than 1:2.0.0-1
@@ -627,7 +627,7 @@ TEST_F(PackageInstalledTest, EpochVersionComparisonFails_Rpm)
     // Test epoch version comparison where requirement is not met
     std::string epochVersionOutput =
         "package1 1.0.0-1\nepoch-package 1:1.0.0-1\nepoch-package2 2:2.0.0-1\nno-epoch-package 3.0.0-1\npackage5 1.5.0-3\n";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(epochVersionOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(epochVersionOutput)));
 
     // Test that epoch:version-release comparison fails when required epoch is higher
     PackageInstalledParams params;
@@ -644,7 +644,7 @@ TEST_F(PackageInstalledTest, MixedEpochAndNoEpochComparison_Rpm)
 {
     // Test comparison between packages with epoch and without epoch
     std::string mixedEpochOutput = "package1 1.0.0-1\nwith-epoch 1:1.0.0-1\nwithout-epoch 2.0.0-1\npackage5 1.5.0-3\n";
-    EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(mixedEpochOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(HasSubstr(rpmCommand))).WillRepeatedly(Return(Result<std::string>(mixedEpochOutput)));
 
     // Test that package with epoch 1: is greater than package without epoch (implicit epoch 0)
     PackageInstalledParams params;

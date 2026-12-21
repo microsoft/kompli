@@ -10,7 +10,7 @@ Result<std::string> SystemdCatConfig(const std::string& filename, ContextInterfa
 {
     // Security: Escape filename to prevent command injection
     auto escapedFilename = EscapeForShell(filename);
-    auto result = context.ExecuteCommand("systemd-analyze cat-config \"" + escapedFilename + "\"");
+    auto result = context.ExecuteShellCommand("systemd-analyze cat-config \"" + escapedFilename + "\"");
     if (!result.HasValue())
     {
         return result;

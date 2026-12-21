@@ -25,7 +25,7 @@ bool OpenPort::IsLocal() const
 
 Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context)
 {
-    auto result = context.ExecuteCommand("ss -ptuln");
+    auto result = context.ExecuteShellCommand("ss -ptuln");
     if (!result.HasValue())
     {
         return Error("Failed to execute ss command: " + result.Error().message, result.Error().code);

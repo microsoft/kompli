@@ -39,7 +39,7 @@ Result<Status> AuditMtaLocalOnly(const MtaLocalOnlyParams& params, IndicatorsTre
                 "/etc/mail/sendmail.cf; ";
         }
         command += "fi 2>/dev/null); printf '%s' \"$interfaces\"";
-        const auto configuration = context.ExecuteCommand(command);
+        const auto configuration = context.ExecuteShellCommand(command);
         if (!configuration.HasValue())
         {
             return configuration.Error();

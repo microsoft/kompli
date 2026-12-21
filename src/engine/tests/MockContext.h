@@ -18,7 +18,7 @@
 
 struct MockContext : public Kompli::ContextInterface
 {
-    MOCK_METHOD(Kompli::Result<std::string>, ExecuteCommand, (const std::string& cmd), (const, override));
+    MOCK_METHOD(Kompli::Result<std::string>, ExecuteShellCommand, (const std::string& cmd), (const, override));
     MOCK_METHOD(Kompli::Result<std::string>, GetFileContents, (const std::string& filePath), (const, override));
     MOCK_METHOD(int, OpenExistingFile, (const char* path, int flags), (const, override));
     MOCK_METHOD(int, StatFileDescriptor, (int descriptor, struct stat* metadata), (const, override));

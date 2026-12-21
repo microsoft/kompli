@@ -62,7 +62,7 @@ protected:
 TEST_F(UfwStatusTest, UfwActiveStatusMatches)
 {
     // Setup the expectation for the ufw status command to return active status
-    EXPECT_CALL(mContext, ExecuteCommand(ufwCommand)).WillOnce(::testing::Return(Result<std::string>(ufwActiveOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(ufwCommand)).WillOnce(::testing::Return(Result<std::string>(ufwActiveOutput)));
 
     UfwStatusParams args;
     auto pattern = Pattern::Make("Status:\\s*active");
@@ -81,7 +81,7 @@ TEST_F(UfwStatusTest, UfwActiveStatusMatches)
 TEST_F(UfwStatusTest, UfwNotActiveStatusMismatch)
 {
     // Setup the expectation for the ufw status command to return inactive status
-    EXPECT_CALL(mContext, ExecuteCommand(ufwCommand)).WillOnce(::testing::Return(Result<std::string>(ufwInactiveOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(ufwCommand)).WillOnce(::testing::Return(Result<std::string>(ufwInactiveOutput)));
 
     UfwStatusParams args;
     auto pattern = Pattern::Make("Status:\\s*active");
@@ -100,7 +100,7 @@ TEST_F(UfwStatusTest, UfwNotActiveStatusMismatch)
 TEST_F(UfwStatusTest, UfwFirewallRuleMatches)
 {
     // Setup the expectation for the ufw status command to return output with firewall rules
-    EXPECT_CALL(mContext, ExecuteCommand((ufwCommand))).WillOnce(::testing::Return(Result<std::string>(ufwActiveOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand((ufwCommand))).WillOnce(::testing::Return(Result<std::string>(ufwActiveOutput)));
 
     UfwStatusParams args;
     auto pattern = Pattern::Make("22/tcp\\s+ALLOW IN\\s+Anywhere");
@@ -119,7 +119,7 @@ TEST_F(UfwStatusTest, UfwFirewallRuleMatches)
 TEST_F(UfwStatusTest, UfwFirewallRuleMissing)
 {
     // Set up the expectation for the ufw status command to return output with firewall rules
-    EXPECT_CALL(mContext, ExecuteCommand(ufwCommand)).WillOnce(::testing::Return(Result<std::string>(ufwActiveOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(ufwCommand)).WillOnce(::testing::Return(Result<std::string>(ufwActiveOutput)));
 
     UfwStatusParams args;
     auto pattern = Pattern::Make("8080/tcp\\s+ALLOW IN\\s+Anywhere");
@@ -138,7 +138,7 @@ TEST_F(UfwStatusTest, UfwFirewallRuleMissing)
 TEST_F(UfwStatusTest, UfwNotFound)
 {
     // Set up the expectation for the ufw status command to fail
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::StrEq(ufwCommand))).WillOnce(::testing::Return(Result<std::string>(Error("Command not found", 127))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::StrEq(ufwCommand))).WillOnce(::testing::Return(Result<std::string>(Error("Command not found", 127))));
 
     UfwStatusParams args;
     auto pattern = Pattern::Make("Status:\\s*active");
@@ -168,7 +168,7 @@ TEST_F(UfwStatusTest, CisAnchoredPatternsMatchIndividualOutputLines)
 
     for (const auto& patternValue : patterns)
     {
-        EXPECT_CALL(mContext, ExecuteCommand(ufwCommand)).WillOnce(::testing::Return(Result<std::string>(ufwActiveOutput)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(ufwCommand)).WillOnce(::testing::Return(Result<std::string>(ufwActiveOutput)));
 
         UfwStatusParams args;
         auto pattern = Pattern::Make(patternValue);

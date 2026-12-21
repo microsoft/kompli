@@ -193,7 +193,7 @@ TEST_F(EnsureWirelessIsDisabledTest, HappyPathTest)
         EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
         // Setup the expectation for the modprobe command
-        EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOutput)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOutput)));
     }
 
     auto result = AuditWirelessDisabled(mIndicators, mContext);
@@ -213,7 +213,7 @@ TEST_F(EnsureWirelessIsDisabledTest, UnhappyPathModuleLoaded)
         EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesPositiveOutput)));
 
         // Setup the expectation for the modprobe command
-        EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
     }
 
     auto result = AuditWirelessDisabled(mIndicators, mContext);
@@ -233,7 +233,7 @@ TEST_F(EnsureWirelessIsDisabledTest, UnhappyPathModuleNotLoadedNotBlocked)
         EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
         // Setup the expectation for the modprobe command
-        EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeNothingOutput)));
     }
 
     auto result = AuditWirelessDisabled(mIndicators, mContext);
@@ -253,7 +253,7 @@ TEST_F(EnsureWirelessIsDisabledTest, UnhappyPathModuleNotLoadedNotBlockedonlyBla
         EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
         // Setup the expectation for the modprobe command
-        EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlacklistOutput)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlacklistOutput)));
     }
 
     auto result = AuditWirelessDisabled(mIndicators, mContext);
@@ -275,7 +275,7 @@ TEST_F(EnsureWirelessIsDisabledTest, UnhappyPathOnlyOneDriverIsBlocked)
         EXPECT_CALL(mContext, GetFileContents(::testing::StrEq(procModulesPath))).WillRepeatedly(::testing::Return(Result<std::string>(procModulesNegativeOutput)));
 
         // Setup the expectation for the modprobe command
-        EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOutput)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(modprobeCommand))).WillRepeatedly(::testing::Return(Result<std::string>(modprobeBlockedOutput)));
     }
 
     auto result = AuditWirelessDisabled(mIndicators, mContext);

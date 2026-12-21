@@ -19,7 +19,7 @@ constexpr char CommonContext::sLockPath[];
 
 CommonContext::~CommonContext() = default;
 
-Result<std::string> CommonContext::ExecuteCommand(const std::string& cmd) const
+Result<std::string> CommonContext::ExecuteShellCommand(const std::string& cmd) const
 {
     char* output = nullptr;
     int err = ::ExecuteCommand(NULL, cmd.c_str(), false, false, 0, 0, &output, NULL, mLog);

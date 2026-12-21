@@ -316,7 +316,7 @@ Result<Status> AuditAksCommand(const AksCommandParams& params, IndicatorsTree& i
         return Error("Invalid output pattern: " + std::string(error.what()), EINVAL);
     }
 
-    auto output = context.ExecuteCommand(command.Value());
+    auto output = context.ExecuteShellCommand(command.Value());
     if (!output.HasValue())
     {
         return indicators.NonCompliant(output.Error().message);

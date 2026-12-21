@@ -35,7 +35,7 @@ Result<Status> AuditCommandOutputMatch(const CommandOutputMatchParams& params, I
     }
     fullCommand +=
         " | grep -" + std::to_string(params.type.Value()) + " -- \"" + EscapeForShell(params.pattern) + "\" || (echo -n 'No match found'; exit 1)";
-    Result<std::string> commandOutput = context.ExecuteCommand(fullCommand);
+    Result<std::string> commandOutput = context.ExecuteShellCommand(fullCommand);
     if (!commandOutput.HasValue())
     {
         return indicators.NonCompliant(commandOutput.Error().message);

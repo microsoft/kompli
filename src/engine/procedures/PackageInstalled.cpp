@@ -55,18 +55,18 @@ private:
 
 Result<PackageManagerType> DetectPackageManager(ContextInterface& context)
 {
-    auto output = context.ExecuteCommand("dpkg -l dpkg");
+    auto output = context.ExecuteShellCommand("dpkg -l dpkg");
     if (output.HasValue())
     {
         return PackageManagerType::DPKG;
     }
-    output = context.ExecuteCommand("rpm -q rpm");
+    output = context.ExecuteShellCommand("rpm -q rpm");
     if (output.HasValue())
     {
         return PackageManagerType::RPM;
     }
     // For SLES 15
-    output = context.ExecuteCommand("rpm -q rpm-ndb");
+    output = context.ExecuteShellCommand("rpm -q rpm-ndb");
     if (output.HasValue())
     {
         return PackageManagerType::RPM;
@@ -198,7 +198,7 @@ Result<PackageCache> GetInstalledPackagesRpm(ContextInterface& context)
 
     const std::string cmd = "rpm -qa --qf='%{NAME} %{EVR}\n'";
 
-    auto rpmqa = context.ExecuteCommand(cmd);
+    auto rpmqa = context.ExecuteShellCommand(cmd);
     if (!rpmqa.HasValue())
     {
         return Error("Failed to execute rpm command");
@@ -232,7 +232,7 @@ Result<PackageCache> GetInstalledPackagesDpkg(ContextInterface& context)
 
     const std::string cmd = "dpkg -l";
 
-    auto dpkgl = context.ExecuteCommand(cmd);
+    auto dpkgl = context.ExecuteShellCommand(cmd);
     if (!dpkgl.HasValue())
     {
         return Error("Failed to execute dpkg command");

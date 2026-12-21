@@ -81,7 +81,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateAnyMatch)
 
     std::string fooServceAnyOutput = "ActiveState=inactive\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -102,7 +102,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateNotMatch)
 
     std::string fooServceAnyOutput = "ActiveState=inactive\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::NonCompliant);
@@ -123,7 +123,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateNoOuptu)
 
     std::string fooServceAnyOutput = "NotanActiveStateActiveState=inactive\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
 }
@@ -143,7 +143,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateActive)
 
     std::string fooServceAnyOutput = "ActiveState=active\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -168,7 +168,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateActiveLoadStateAny)
 
     std::string fooServceAnyOutput = "ActiveState=active\nLoadState=masked";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -193,7 +193,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateActiveLoadStateNotPresent)
 
     std::string fooServceAnyOutput = "ActiveState=active\nExtraState=foo\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
 }
@@ -217,7 +217,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateActiveLoadStateMasked)
 
     std::string fooServceAnyOutput = "ActiveState=active\nLoadState=masked\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -246,7 +246,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateActiveLoadStateMaskedUnitFileStat
 
     std::string fooServceAnyOutput = "ActiveState=active\nLoadState=masked\nUnitFileState=masked";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -275,7 +275,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateActiveLoadStateMaskedUnitFileStat
 
     std::string fooServceAnyOutput = "LoadState=masked\nUnitFileState=masked\nActiveState=active";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -304,7 +304,7 @@ TEST_F(SystemdUnitStateTest, argTestActiveStateActiveLoadStateMaskedUnitFileStat
 
     std::string fooServceAnyOutput = "LoadState=masked\nNotAnUnitFileState=masked\nActiveState=active";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
 }
@@ -324,7 +324,7 @@ TEST_F(SystemdUnitStateTest, argTestUnit)
 
     std::string fooServceAnyOutput = "Unit=foo.service\n";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -345,7 +345,7 @@ TEST_F(SystemdUnitStateTest, partialMatchFails)
 
     std::string fooServceAnyOutput = "ActiveState=inactive";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::NonCompliant);
@@ -365,7 +365,7 @@ TEST_F(SystemdUnitStateTest, partialMatchSucceeds)
 
     std::string fooServceAnyOutput = "ActiveState=inactive";
 
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::HasSubstr(executeCmd))).WillOnce(::testing::Return(Result<std::string>(fooServceAnyOutput)));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -379,7 +379,7 @@ TEST_F(SystemdUnitStateTest, SubStateRunning)
     ASSERT_TRUE(running.HasValue());
     params.subState = std::move(running.Value());
 
-    EXPECT_CALL(mContext, ExecuteCommand("systemctl show -p SubState \"auditd.service\""))
+    EXPECT_CALL(mContext, ExecuteShellCommand("systemctl show -p SubState \"auditd.service\""))
         .WillOnce(::testing::Return(Result<std::string>("SubState=running\n")));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
@@ -429,7 +429,7 @@ TEST_F(SystemdUnitStateTest, ActiveAndRunningBothRequired)
     };
     for (const auto& testCase : cases)
     {
-        EXPECT_CALL(mContext, ExecuteCommand(command)).WillOnce(::testing::Return(Result<std::string>(testCase.output)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(command)).WillOnce(::testing::Return(Result<std::string>(testCase.output)));
         auto result = AuditSystemdUnitState(params, mIndicators, mContext);
         if (testCase.valid)
         {
@@ -451,7 +451,7 @@ TEST_F(SystemdUnitStateTest, CommandErrorCannotPass)
     ASSERT_TRUE(running.HasValue());
     params.subState = std::move(running.Value());
 
-    EXPECT_CALL(mContext, ExecuteCommand("systemctl show -p SubState \"auditd.service\""))
+    EXPECT_CALL(mContext, ExecuteShellCommand("systemctl show -p SubState \"auditd.service\""))
         .WillOnce(::testing::Return(Result<std::string>(Error("Unit not found", 1))));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
@@ -484,7 +484,7 @@ TEST_F(SystemdUnitStateTest, EmptyUnitFileStateIsAnOrdinaryMismatch)
     const std::string command = "systemctl show -p UnitFileState \"isc-dhcp-server.service\"";
     for (const auto& output : {"UnitFileState=\n", "UnitFileState=\nUnitFileState=\n"})
     {
-        EXPECT_CALL(mContext, ExecuteCommand(command)).WillOnce(::testing::Return(Result<std::string>(output)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(command)).WillOnce(::testing::Return(Result<std::string>(output)));
         auto result = AuditSystemdUnitState(params, mIndicators, mContext);
         ASSERT_TRUE(result.HasValue()) << output;
         EXPECT_EQ(result.Value(), Status::NonCompliant) << output;
@@ -493,7 +493,7 @@ TEST_F(SystemdUnitStateTest, EmptyUnitFileStateIsAnOrdinaryMismatch)
     auto anyValue = Pattern::Make(".*");
     ASSERT_TRUE(anyValue.HasValue());
     params.unitFileState = std::move(anyValue.Value());
-    EXPECT_CALL(mContext, ExecuteCommand(command)).WillOnce(::testing::Return(Result<std::string>("UnitFileState=\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(command)).WillOnce(::testing::Return(Result<std::string>("UnitFileState=\n")));
     auto result = AuditSystemdUnitState(params, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value(), Status::Compliant);
@@ -516,7 +516,7 @@ TEST_F(SystemdUnitStateTest, OtherEmptyPropertiesRemainErrors)
         const std::map<std::string, std::string> args = {{"unitName", "auditd.service"}, {testCase.field, "expected"}};
         auto params = Kompli::BindingsImpl::ParseArguments<SystemdUnitStateParams>(args);
         ASSERT_TRUE(params.HasValue()) << testCase.field;
-        EXPECT_CALL(mContext, ExecuteCommand("systemctl show -p " + std::string(testCase.property) + " \"auditd.service\""))
+        EXPECT_CALL(mContext, ExecuteShellCommand("systemctl show -p " + std::string(testCase.property) + " \"auditd.service\""))
             .WillOnce(::testing::Return(Result<std::string>(std::string(testCase.property) + "=\n")));
         auto result = AuditSystemdUnitState(params.Value(), mIndicators, mContext);
         EXPECT_FALSE(result.HasValue()) << testCase.property;
@@ -532,12 +532,12 @@ TEST_F(SystemdUnitStateTest, EmptyUnitFileStateDoesNotHideIncompleteResponseUnde
     for (const auto& output :
         {"UnitFileState=\n", "UnitFileState=\nActiveState=\n", "UnitFileState=\nOther=unexpected\n", "UnitFileState=\nActiveState"})
     {
-        EXPECT_CALL(mContext, ExecuteCommand(command)).WillOnce(::testing::Return(Result<std::string>(output)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(command)).WillOnce(::testing::Return(Result<std::string>(output)));
         Evaluator evaluator("CIS systemd service check", json_value_get_object(json->get()), {}, mContext);
         auto result = evaluator.ExecuteAudit(Kompli::DebugFormatter{});
         EXPECT_FALSE(result.HasValue()) << output;
     }
-    EXPECT_CALL(mContext, ExecuteCommand(command)).WillOnce(::testing::Return(Result<std::string>("UnitFileState=\nActiveState=active\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(command)).WillOnce(::testing::Return(Result<std::string>("UnitFileState=\nActiveState=active\n")));
     Evaluator evaluator("CIS systemd service check", json_value_get_object(json->get()), {}, mContext);
     auto result = evaluator.ExecuteAudit(Kompli::DebugFormatter{});
     ASSERT_TRUE(result.HasValue());
@@ -572,7 +572,7 @@ TEST_F(SystemdUnitStateTest, NegatedCisPredicateDoesNotAcceptInvalidOutput)
     };
     for (const auto& testCase : cases)
     {
-        EXPECT_CALL(mContext, ExecuteCommand(command)).WillOnce(::testing::Return(Result<std::string>(testCase.output)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(command)).WillOnce(::testing::Return(Result<std::string>(testCase.output)));
         Evaluator evaluator("CIS systemd service check", json_value_get_object(json->get()), {}, mContext);
         auto result = evaluator.ExecuteAudit(Kompli::DebugFormatter{});
         if (testCase.valid)
@@ -613,7 +613,7 @@ TEST_F(SystemdUnitStateTest, NegatedMultiPropertyMismatchRequiresCompleteOutput)
     };
     for (const auto& testCase : cases)
     {
-        EXPECT_CALL(mContext, ExecuteCommand(command)).WillOnce(::testing::Return(Result<std::string>(testCase.output)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(command)).WillOnce(::testing::Return(Result<std::string>(testCase.output)));
         Evaluator evaluator("negated auditd state", json_value_get_object(json->get()), {}, mContext);
         auto result = evaluator.ExecuteAudit(Kompli::DebugFormatter{});
         if (testCase.valid)
@@ -634,7 +634,7 @@ TEST_F(SystemdUnitStateTest, NegatedCisPredicateDoesNotAcceptCommandError)
     ASSERT_TRUE(json.HasValue());
     ASSERT_TRUE(json->get());
 
-    EXPECT_CALL(mContext, ExecuteCommand("systemctl show -p UnitFileState \"isc-dhcp-server.service\""))
+    EXPECT_CALL(mContext, ExecuteShellCommand("systemctl show -p UnitFileState \"isc-dhcp-server.service\""))
         .WillOnce(::testing::Return(Result<std::string>(Error("Unit not found", 1))));
     Evaluator evaluator("CIS systemd service check", json_value_get_object(json->get()), {}, mContext);
     auto result = evaluator.ExecuteAudit(Kompli::DebugFormatter{});

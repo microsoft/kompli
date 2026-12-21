@@ -12,7 +12,7 @@ namespace Kompli
 Result<Status> AuditFirewalldZoneTargets(IndicatorsTree& indicators, ContextInterface& context)
 {
     // Step 1: Check if firewalld.service is active
-    auto activeResult = context.ExecuteCommand("systemctl is-active firewalld.service");
+    auto activeResult = context.ExecuteShellCommand("systemctl is-active firewalld.service");
     if (!activeResult.HasValue())
     {
         return indicators.NonCompliant("firewalld.service is not active on the system. ");
@@ -25,7 +25,7 @@ Result<Status> AuditFirewalldZoneTargets(IndicatorsTree& indicators, ContextInte
     }
 
     // Step 2: Get active zones
-    auto zonesResult = context.ExecuteCommand("firewall-cmd --get-active-zones");
+    auto zonesResult = context.ExecuteShellCommand("firewall-cmd --get-active-zones");
     if (!zonesResult.HasValue())
     {
         return indicators.NonCompliant("Failed to execute firewall-cmd --get-active-zones: " + zonesResult.Error().message);
@@ -63,7 +63,7 @@ Result<Status> AuditFirewalldZoneTargets(IndicatorsTree& indicators, ContextInte
         auto escapedZone = EscapeForShell(zone);
 
         // Get interfaces for this zone
-        auto ifResult = context.ExecuteCommand("firewall-cmd --zone=\"" + escapedZone + "\" --list-interfaces");
+        auto ifResult = context.ExecuteShellCommand("firewall-cmd --zone=\"" + escapedZone + "\" --list-interfaces");
         if (!ifResult.HasValue())
         {
             return indicators.NonCompliant("Failed to get interfaces for zone \"" + zone + "\": " + ifResult.Error().message);
@@ -91,7 +91,7 @@ Result<Status> AuditFirewalldZoneTargets(IndicatorsTree& indicators, ContextInte
         }
 
         // Get the permanent target
-        auto ptargetResult = context.ExecuteCommand("firewall-cmd --permanent --zone=\"" + escapedZone + "\" --get-target");
+        auto ptargetResult = context.ExecuteShellCommand("firewall-cmd --permanent --zone=\"" + escapedZone + "\" --get-target");
         if (!ptargetResult.HasValue())
         {
             return indicators.NonCompliant("Failed to get permanent target for zone \"" + zone + "\": " + ptargetResult.Error().message);
@@ -99,7 +99,7 @@ Result<Status> AuditFirewalldZoneTargets(IndicatorsTree& indicators, ContextInte
         std::string permanentTarget = TrimWhiteSpaces(ptargetResult.Value());
 
         // Get the runtime target from --list-all output by parsing the "target:" line
-        auto listAllResult = context.ExecuteCommand("firewall-cmd --list-all --zone=\"" + escapedZone + "\"");
+        auto listAllResult = context.ExecuteShellCommand("firewall-cmd --list-all --zone=\"" + escapedZone + "\"");
         if (!listAllResult.HasValue())
         {
             return indicators.NonCompliant("Failed to execute firewall-cmd --list-all for zone \"" + zone + "\": " + listAllResult.Error().message);

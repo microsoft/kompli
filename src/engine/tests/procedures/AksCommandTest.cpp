@@ -30,7 +30,7 @@ TEST_F(AksCommandTest, ExecutesFixedAzureReadCommand)
     params.resourceGroup = "resource.group";
     params.pattern = "azure";
     EXPECT_CALL(context,
-        ExecuteCommand("az aks show --resource-group resource.group --name cluster-1 --output json --query 'networkProfile.networkPolicy'"))
+        ExecuteShellCommand("az aks show --resource-group resource.group --name cluster-1 --output json --query 'networkProfile.networkPolicy'"))
         .WillOnce(Return(Result<std::string>("azure")));
 
     auto result = AuditAksCommand(params, indicators, context);
@@ -46,9 +46,9 @@ TEST_F(AksCommandTest, CniQueryReturnsOnlyNetworkConfiguration)
     params.clusterName = "cluster-1";
     params.resourceGroup = "group-1";
     params.pattern = "azure";
-    EXPECT_CALL(context, ExecuteCommand("az aks show --resource-group group-1 --name cluster-1 --output json --query "
-                                        "'{networkPlugin:networkProfile.networkPlugin, networkPluginMode:networkProfile.networkPluginMode, "
-                                        "networkDataplane:networkProfile.networkDataplane}'"))
+    EXPECT_CALL(context, ExecuteShellCommand("az aks show --resource-group group-1 --name cluster-1 --output json --query "
+                                             "'{networkPlugin:networkProfile.networkPlugin, networkPluginMode:networkProfile.networkPluginMode, "
+                                             "networkDataplane:networkProfile.networkDataplane}'"))
         .WillOnce(Return(Result<std::string>("azure")));
 
     auto result = AuditAksCommand(params, indicators, context);
@@ -64,7 +64,7 @@ TEST_F(AksCommandTest, RejectsShellMetacharactersWithoutExecution)
     params.clusterName = "cluster; kubectl delete ns default";
     params.resourceGroup = "group";
     params.pattern = ".*";
-    EXPECT_CALL(context, ExecuteCommand(testing::_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(testing::_)).Times(0);
 
     auto result = AuditAksCommand(params, indicators, context);
 
@@ -78,7 +78,7 @@ TEST_F(AksCommandTest, KubeletUsesFixedGetRequest)
     params.operation = AksCommandOperation::Kubelet;
     params.nodeName = "node-1.example";
     params.pattern = "config";
-    EXPECT_CALL(context, ExecuteCommand("kubectl get --raw '/api/v1/nodes/node-1.example/proxy/configz'"))
+    EXPECT_CALL(context, ExecuteShellCommand("kubectl get --raw '/api/v1/nodes/node-1.example/proxy/configz'"))
         .WillOnce(Return(Result<std::string>("config")));
 
     auto result = AuditAksCommand(params, indicators, context);
@@ -93,7 +93,7 @@ TEST_F(AksCommandTest, RejectsNodePathInjectionWithoutExecution)
     params.operation = AksCommandOperation::Kubelet;
     params.nodeName = "node/../../apis/apps";
     params.pattern = ".*";
-    EXPECT_CALL(context, ExecuteCommand(testing::_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(testing::_)).Times(0);
 
     auto result = AuditAksCommand(params, indicators, context);
 
@@ -107,7 +107,7 @@ TEST_F(AksCommandTest, RejectsInvalidDnsNodeNameWithoutExecution)
     params.operation = AksCommandOperation::Kubelet;
     params.nodeName = "node.-invalid.example";
     params.pattern = ".*";
-    EXPECT_CALL(context, ExecuteCommand(testing::_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(testing::_)).Times(0);
 
     auto result = AuditAksCommand(params, indicators, context);
 
@@ -122,7 +122,7 @@ TEST_F(AksCommandTest, ServiceAccountUsesValidatedNames)
     params.serviceAccountName = "workload.identity";
     params.namespaceName = "application";
     params.pattern = "automountServiceAccountToken.*false";
-    EXPECT_CALL(context, ExecuteCommand("kubectl get serviceaccount workload.identity --namespace application -o yaml"))
+    EXPECT_CALL(context, ExecuteShellCommand("kubectl get serviceaccount workload.identity --namespace application -o yaml"))
         .WillOnce(Return(Result<std::string>("automountServiceAccountToken: false")));
 
     auto result = AuditAksCommand(params, indicators, context);
@@ -138,7 +138,7 @@ TEST_F(AksCommandTest, PodUsesValidatedNames)
     params.podName = "workload-0";
     params.namespaceName = "application";
     params.pattern = "automountServiceAccountToken.*false";
-    EXPECT_CALL(context, ExecuteCommand("kubectl get pod workload-0 --namespace application -o yaml"))
+    EXPECT_CALL(context, ExecuteShellCommand("kubectl get pod workload-0 --namespace application -o yaml"))
         .WillOnce(Return(Result<std::string>("automountServiceAccountToken: false")));
 
     auto result = AuditAksCommand(params, indicators, context);
@@ -154,7 +154,7 @@ TEST_F(AksCommandTest, RejectsKubernetesNameInjectionWithoutExecution)
     params.serviceAccountName = "default; kubectl delete namespace default";
     params.namespaceName = "default";
     params.pattern = ".*";
-    EXPECT_CALL(context, ExecuteCommand(testing::_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(testing::_)).Times(0);
 
     auto result = AuditAksCommand(params, indicators, context);
 
@@ -168,7 +168,7 @@ TEST_F(AksCommandTest, SecretsEnvironmentVariablesUsesFixedReadOnlyQuery)
     params.operation = AksCommandOperation::SecretsEnvironmentVariables;
     params.pattern = "secretKeyRef|envFrom|secretRef";
     params.matchMeansCompliant = false;
-    EXPECT_CALL(context, ExecuteCommand("kubectl get pods --all-namespaces -o json")).WillOnce(Return(Result<std::string>("{\"items\":[]}")));
+    EXPECT_CALL(context, ExecuteShellCommand("kubectl get pods --all-namespaces -o json")).WillOnce(Return(Result<std::string>("{\"items\":[]}")));
 
     auto result = AuditAksCommand(params, indicators, context);
 
@@ -183,8 +183,8 @@ TEST_F(AksCommandTest, PrivateNodesUsesFixedAgentPoolQuery)
     params.clusterName = "cluster-1";
     params.resourceGroup = "group-1";
     params.pattern = "enableNodePublicIP.*false";
-    EXPECT_CALL(context, ExecuteCommand("az aks show --resource-group group-1 --name cluster-1 --output json --query "
-                                        "'agentPoolProfiles[].{nodePool:name,mode:mode,enableNodePublicIP:enableNodePublicIP}'"))
+    EXPECT_CALL(context, ExecuteShellCommand("az aks show --resource-group group-1 --name cluster-1 --output json --query "
+                                             "'agentPoolProfiles[].{nodePool:name,mode:mode,enableNodePublicIP:enableNodePublicIP}'"))
         .WillOnce(Return(Result<std::string>("[{\"enableNodePublicIP\":false}]")));
 
     auto result = AuditAksCommand(params, indicators, context);
@@ -200,8 +200,8 @@ TEST_F(AksCommandTest, PrivateNodesRequiresEveryPoolToHaveNoPublicIp)
     params.clusterName = "cluster-1";
     params.resourceGroup = "group-1";
     params.pattern = "enableNodePublicIP.*false";
-    EXPECT_CALL(context, ExecuteCommand("az aks show --resource-group group-1 --name cluster-1 --output json --query "
-                                        "'agentPoolProfiles[].{nodePool:name,mode:mode,enableNodePublicIP:enableNodePublicIP}'"))
+    EXPECT_CALL(context, ExecuteShellCommand("az aks show --resource-group group-1 --name cluster-1 --output json --query "
+                                             "'agentPoolProfiles[].{nodePool:name,mode:mode,enableNodePublicIP:enableNodePublicIP}'"))
         .WillOnce(Return(Result<std::string>("[{\"nodePool\":\"system\",\"mode\":\"System\",\"enableNodePublicIP\":false},"
                                              "{\"nodePool\":\"user\",\"mode\":\"User\",\"enableNodePublicIP\":true}]")));
 
@@ -217,7 +217,7 @@ TEST_F(AksCommandTest, SupportsInvertedMatchWithoutShellingOutToGrep)
     params.operation = AksCommandOperation::GeneralPolicies;
     params.pattern = "^default$";
     params.matchMeansCompliant = false;
-    EXPECT_CALL(context, ExecuteCommand("kubectl get namespaces -o jsonpath='{range .items[*]}{.metadata.name}{\"\\n\"}{end}'"))
+    EXPECT_CALL(context, ExecuteShellCommand("kubectl get namespaces -o jsonpath='{range .items[*]}{.metadata.name}{\"\\n\"}{end}'"))
         .WillOnce(Return(Result<std::string>("kube-system\n")));
 
     auto result = AuditAksCommand(params, indicators, context);
@@ -231,7 +231,7 @@ TEST_F(AksCommandTest, MatchesOutputOneLineAtATime)
     AksCommandParams params;
     params.operation = AksCommandOperation::GeneralPolicies;
     params.pattern = "^default$";
-    EXPECT_CALL(context, ExecuteCommand("kubectl get namespaces -o jsonpath='{range .items[*]}{.metadata.name}{\"\\n\"}{end}'"))
+    EXPECT_CALL(context, ExecuteShellCommand("kubectl get namespaces -o jsonpath='{range .items[*]}{.metadata.name}{\"\\n\"}{end}'"))
         .WillOnce(Return(Result<std::string>("kube-system\ndefault\n")));
 
     auto result = AuditAksCommand(params, indicators, context);
@@ -246,7 +246,7 @@ TEST_F(AksCommandTest, PodSecurityUsesFixedReadOnlyQuery)
     params.operation = AksCommandOperation::PodSecurityStandards;
     params.pattern = ".+";
     params.matchMeansCompliant = false;
-    EXPECT_CALL(context, ExecuteCommand("kubectl get pods --all-namespaces -o json")).WillOnce(Return(Result<std::string>("{\"items\":[]}")));
+    EXPECT_CALL(context, ExecuteShellCommand("kubectl get pods --all-namespaces -o json")).WillOnce(Return(Result<std::string>("{\"items\":[]}")));
 
     auto result = AuditAksCommand(params, indicators, context);
 
@@ -259,7 +259,7 @@ TEST_F(AksCommandTest, PodSecurityFiltersUnsafeSettingsInProcess)
     AksCommandParams params;
     params.operation = AksCommandOperation::PodSecurityStandards;
     params.pattern = "privileged=true";
-    EXPECT_CALL(context, ExecuteCommand("kubectl get pods --all-namespaces -o json"))
+    EXPECT_CALL(context, ExecuteShellCommand("kubectl get pods --all-namespaces -o json"))
         .WillOnce(Return(Result<std::string>("{\"items\":[{\"metadata\":{\"namespace\":\"default\",\"name\":\"unsafe\"},"
                                              "\"spec\":{\"containers\":[{\"name\":\"app\",\"securityContext\":{\"privileged\":true}}]}}]}")));
 
@@ -274,7 +274,7 @@ TEST_F(AksCommandTest, RejectsOversizedPatternWithoutExecution)
     AksCommandParams params;
     params.operation = AksCommandOperation::GeneralPolicies;
     params.pattern = std::string(1025, 'a');
-    EXPECT_CALL(context, ExecuteCommand(testing::_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(testing::_)).Times(0);
 
     auto result = AuditAksCommand(params, indicators, context);
 
@@ -287,7 +287,7 @@ TEST_F(AksCommandTest, RejectsInvalidRegexBeforeExecution)
     AksCommandParams params;
     params.operation = AksCommandOperation::GeneralPolicies;
     params.pattern = "[";
-    EXPECT_CALL(context, ExecuteCommand(testing::_)).Times(0);
+    EXPECT_CALL(context, ExecuteShellCommand(testing::_)).Times(0);
 
     auto result = AuditAksCommand(params, indicators, context);
 

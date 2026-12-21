@@ -113,7 +113,7 @@ Result<Status> AuditAideAttributes(const AideAttributesParams& params, Indicator
         return indicators.NonCompliant("Cannot resolve AIDE file: " + params.filename);
     }
     const std::string command = "aide --config \"" + EscapeForShell(params.configPath) + "\" -p \"f:" + EscapeForShell(canonical.get()) + "\"";
-    auto output = context.ExecuteCommand(command);
+    auto output = context.ExecuteShellCommand(command);
     if (!output.HasValue())
     {
         return indicators.NonCompliant("AIDE attribute query failed: " + output.Error().message);

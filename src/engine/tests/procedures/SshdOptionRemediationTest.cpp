@@ -64,7 +64,7 @@ protected:
         context.SetSpecialFilePath("/etc/default/ssh", context.GetTempdirPath() + "/default-ssh");
         context.SetSpecialFilePath("/etc/sysconfig/sshd", context.GetTempdirPath() + "/sysconfig-sshd");
         EXPECT_CALL(context, GetFileContents(_)).WillRepeatedly([this](const std::string& path) { return Read(context.GetSpecialFilePath(path)); });
-        EXPECT_CALL(context, ExecuteCommand(_)).WillRepeatedly(Invoke(this, &SshdOptionRemediationTest::Execute));
+        EXPECT_CALL(context, ExecuteShellCommand(_)).WillRepeatedly(Invoke(this, &SshdOptionRemediationTest::Execute));
     }
 
     Result<std::string> Execute(const std::string& command)
@@ -378,7 +378,7 @@ TEST_F(SshdOptionRemediationTest, RefusesCustomStartupAndInactiveServices)
 TEST_F(SshdOptionRemediationTest, RollbackRetainsIdenticalBytesOnAdministratorReplacementInode)
 {
     std::string replacementBytes;
-    EXPECT_CALL(context, ExecuteCommand("/usr/sbin/sshd -t")).WillOnce(testing::Return(std::string())).WillOnce([&](const std::string&) -> Result<std::string> {
+    EXPECT_CALL(context, ExecuteShellCommand("/usr/sbin/sshd -t")).WillOnce(testing::Return(std::string())).WillOnce([&](const std::string&) -> Result<std::string> {
         replacementBytes = Read(config).Value();
         const auto replacement = context.MakeTempfile(replacementBytes);
         EXPECT_EQ(0, rename(replacement.c_str(), config.c_str()));
@@ -592,7 +592,7 @@ TEST_F(SshdOptionRemediationTest, RestoresOwnedSourceWhenAnotherSourceChangedCon
     const auto included = context.MakeTempfile("PermitRootLogin yes\n");
     original = "Include " + included + "\n" + original;
     std::ofstream(config) << original;
-    EXPECT_CALL(context, ExecuteCommand("/usr/sbin/sshd -t")).WillOnce([&](const std::string&) {
+    EXPECT_CALL(context, ExecuteShellCommand("/usr/sbin/sshd -t")).WillOnce([&](const std::string&) {
         std::ofstream(included) << "# concurrent update\n";
         return std::string();
     });

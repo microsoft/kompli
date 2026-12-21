@@ -67,8 +67,8 @@ TEST_F(EnsureGsettings, AuditSuccessStringEqual)
     mParams.operation = GsettingsOperationType::Equal;
     mParams.value = "Adwaita";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("\"Adwaita\"")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("\"Adwaita\"")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -82,13 +82,13 @@ TEST_F(EnsureGsettings, RemediateStringEqual)
     mParams.operation = GsettingsOperationType::Equal;
     mParams.value = "Adwaita";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd()))
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd()))
         .WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)))
         .WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd()))
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd()))
         .WillOnce(::testing::Return(Result<std::string>("\"OldTheme\"")))
         .WillOnce(::testing::Return(Result<std::string>("\"Adwaita\"")));
-    EXPECT_CALL(mContext, ExecuteCommand("gsettings set \"org.gnome.desktop.interface\" \"cursor-theme\" \"Adwaita\""))
+    EXPECT_CALL(mContext, ExecuteShellCommand("gsettings set \"org.gnome.desktop.interface\" \"cursor-theme\" \"Adwaita\""))
         .WillOnce(::testing::Return(Result<std::string>("")));
 
     auto result = RemediateGsettingsValue(mParams, mIndicators, mContext);
@@ -104,13 +104,13 @@ TEST_F(EnsureGsettings, RemediateNumberEqual)
     mParams.operation = GsettingsOperationType::Equal;
     mParams.value = "24";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd()))
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd()))
         .WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)))
         .WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd()))
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd()))
         .WillOnce(::testing::Return(Result<std::string>("16")))
         .WillOnce(::testing::Return(Result<std::string>("24")));
-    EXPECT_CALL(mContext, ExecuteCommand("gsettings set \"org.gnome.desktop.interface\" \"cursor-size\" \"24\""))
+    EXPECT_CALL(mContext, ExecuteShellCommand("gsettings set \"org.gnome.desktop.interface\" \"cursor-size\" \"24\""))
         .WillOnce(::testing::Return(Result<std::string>("")));
 
     auto result = RemediateGsettingsValue(mParams, mIndicators, mContext);
@@ -139,8 +139,8 @@ TEST_F(EnsureGsettings, AuditSuccessStringNotEqual)
     mParams.operation = GsettingsOperationType::NotEqual;
     mParams.value = "FOOOO";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("\"Adwaita\"")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("\"Adwaita\"")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -153,8 +153,8 @@ TEST_F(EnsureGsettings, AuditSuccessNumberTypeIEqual)
     mParams.operation = GsettingsOperationType::Equal;
     mParams.value = "1";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("1")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("1")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -169,8 +169,8 @@ TEST_F(EnsureGsettings, AuditSuccessNumberTypeUEqual)
     mParams.operation = GsettingsOperationType::Equal;
     mParams.value = "1";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 1\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 1\n")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -185,8 +185,8 @@ TEST_F(EnsureGsettings, AuditSuccessNumberTypeUOpreationLowerThan)
     mParams.operation = GsettingsOperationType::LessThan;
     mParams.value = "10";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 9\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 9\n")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -200,8 +200,8 @@ TEST_F(EnsureGsettings, AuditSuccessNumberTypeUOpreationGreaterThan)
     mParams.operation = GsettingsOperationType::GreaterThan;
     mParams.value = "42";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 420\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 420\n")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -216,8 +216,8 @@ TEST_F(EnsureGsettings, AuditSuccessNumberTypeIOpreationLowerThan)
     mParams.operation = GsettingsOperationType::LessThan;
     mParams.value = "1337";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("42\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("42\n")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -231,8 +231,8 @@ TEST_F(EnsureGsettings, AuditSuccessNumberTypeUOpreationNotEqual)
     mParams.operation = GsettingsOperationType::NotEqual;
     mParams.value = "42";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 420\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 420\n")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -275,8 +275,8 @@ TEST_F(EnsureGsettings, AuditFailureReturnedNotNumber)
     mParams.operation = GsettingsOperationType::Equal;
     mParams.value = "1337";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("MORE COFFEE")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("MORE COFFEE")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     ASSERT_EQ(result.Error().message, "Invalid operation value: not a number " + mParams.value);
@@ -290,8 +290,8 @@ TEST_F(EnsureGsettings, AuditSuccessIsUnlockedTrue)
     mParams.operation = GsettingsOperationType::IsUnlocked;
     mParams.value = "true";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsWritableCmd())).WillOnce(::testing::Return(Result<std::string>("true\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsWritableCmd())).WillOnce(::testing::Return(Result<std::string>("true\n")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -305,8 +305,8 @@ TEST_F(EnsureGsettings, AuditSuccessIsUnlockedFalse)
     mParams.operation = GsettingsOperationType::IsUnlocked;
     mParams.value = "false";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsWritableCmd())).WillOnce(::testing::Return(Result<std::string>("true\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsWritableCmd())).WillOnce(::testing::Return(Result<std::string>("true\n")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::NonCompliant);
@@ -320,8 +320,8 @@ TEST_F(EnsureGsettings, AuditSuccessIsUnlockedValueChrzaszczyrzewoszyce)
     mParams.operation = GsettingsOperationType::IsUnlocked;
     mParams.value = "chrzaszczyrzewoszyce";
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsWritableCmd())).WillOnce(::testing::Return(Result<std::string>("false\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsWritableCmd())).WillOnce(::testing::Return(Result<std::string>("false\n")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::NonCompliant);
@@ -378,8 +378,8 @@ TEST_F(EnsureGsettings, TypedNumberComparisonsPreserveBoundaries)
     for (const auto& test : cases)
     {
         mParams.operation = test.operation;
-        EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
-        EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>(test.actual)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>(test.actual)));
         IndicatorsTree indicators;
         indicators.Push("EnsureGsettings");
         auto result = AuditGsettingsValue(mParams, indicators, mContext);
@@ -399,8 +399,8 @@ TEST_F(EnsureGsettings, UnsignedOutputPreservesLegacyIntNarrowing)
     mParams.keyType = GsettingsKeyType::Number;
     mParams.operation = GsettingsOperationType::LessThan;
     mParams.value = "2147483648";
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 2147483647")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("uint32 2147483647")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value(), Status::NonCompliant);
@@ -428,8 +428,8 @@ TEST_F(EnsureGsettings, QuotedStringComparisonsAndMalformedOutput)
     for (const auto& test : cases)
     {
         mParams.operation = test.operation;
-        EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
-        EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>(test.output)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>(test.output)));
         IndicatorsTree indicators;
         indicators.Push("EnsureGsettings");
         auto result = AuditGsettingsValue(mParams, indicators, mContext);
@@ -469,8 +469,8 @@ TEST_F(EnsureGsettings, RepresentableNumericEndpointsRetainComparison)
     {
         mParams.operation = test.operation;
         mParams.value = test.expected;
-        EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(test.type)));
-        EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>(test.actual)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(test.type)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>(test.actual)));
         IndicatorsTree indicators;
         indicators.Push("EnsureGsettings");
         auto result = AuditGsettingsValue(mParams, indicators, mContext);
@@ -496,8 +496,8 @@ TEST_F(EnsureGsettings, StringOrderingStillFailsAndIsUnlockedKeepsOwnOperation)
 
     mParams.operation = GsettingsOperationType::IsUnlocked;
     mParams.value = "true";
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsWritableCmd())).WillOnce(::testing::Return(Result<std::string>("true")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeS)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsWritableCmd())).WillOnce(::testing::Return(Result<std::string>("true")));
     result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value(), Status::Compliant);
@@ -506,7 +506,7 @@ TEST_F(EnsureGsettings, StringOrderingStillFailsAndIsUnlockedKeepsOwnOperation)
 TEST_F(EnsureGsettings, InvalidDirectOperationReturnsErrorWithoutCommandOrIndicator)
 {
     mParams.operation = static_cast<GsettingsOperationType>(100);
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::_)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::_)).Times(0);
     const auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, EINVAL);
@@ -521,15 +521,15 @@ TEST_F(EnsureGsettings, SignedNegativeOrderingAndUnsignedPrefixPreserveCallerPol
     mParams.keyType = GsettingsKeyType::Number;
     mParams.operation = GsettingsOperationType::LessThan;
     mParams.value = "0";
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("-1")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("-1")));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value(), Status::Compliant);
 
     mParams.operation = GsettingsOperationType::Equal;
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("0")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeU)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>("0")));
     IndicatorsTree missingPrefix;
     missingPrefix.Push("EnsureGsettings");
     result = AuditGsettingsValue(mParams, missingPrefix, mContext);
@@ -545,15 +545,15 @@ TEST_F(EnsureGsettings, CommandFailurePropagatesWithoutComparisonIndicator)
     mParams.key = "cursor-size";
     mParams.keyType = GsettingsKeyType::Number;
     mParams.value = "5";
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(Error("range unavailable", EACCES))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(Error("range unavailable", EACCES))));
     auto result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, EACCES);
     EXPECT_NE(result.Error().message.find("range unavailable"), std::string::npos);
     EXPECT_TRUE(mIndicators.Back().indicators.empty());
 
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
-    EXPECT_CALL(mContext, ExecuteCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>(Error("get unavailable", EIO))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsRangeCmd())).WillOnce(::testing::Return(Result<std::string>(gsettingsTypeI)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(GsettingsGetCmd())).WillOnce(::testing::Return(Result<std::string>(Error("get unavailable", EIO))));
     result = AuditGsettingsValue(mParams, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, EIO);

@@ -149,20 +149,20 @@ Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& cont
     }
     else
     {
-        auto sshdTestOutput = context.ExecuteCommand(sshdCommand + " 2>&1");
+        auto sshdTestOutput = context.ExecuteShellCommand(sshdCommand + " 2>&1");
         if (!sshdTestOutput.HasValue())
         {
             return Error("Failed to execute sshd -T command: " + sshdTestOutput.Error().message, sshdTestOutput.Error().code);
         }
         if (sshdTestOutput.Value().find("match group") != std::string::npos || sshdTestOutput.Value().find("Match group") != std::string::npos)
         {
-            auto hostname = context.ExecuteCommand("hostname");
+            auto hostname = context.ExecuteShellCommand("hostname");
             if (!hostname.HasValue())
             {
                 return Error("Failed to execute hostname command: " + hostname.Error().message, hostname.Error().code);
             }
 
-            auto hostAddress = context.ExecuteCommand("hostname -I | cut -d ' ' -f1");
+            auto hostAddress = context.ExecuteShellCommand("hostname -I | cut -d ' ' -f1");
             if (!hostAddress.HasValue())
             {
                 return Error("Failed to get host address: " + hostAddress.Error().message, hostAddress.Error().code);
@@ -176,7 +176,7 @@ Result<std::map<std::string, std::string>> GetSshdOptions(ContextInterface& cont
         }
     }
 
-    auto output = context.ExecuteCommand(sshdCommand);
+    auto output = context.ExecuteShellCommand(sshdCommand);
     if (!output.HasValue())
     {
         return Error("Failed to execute " + sshdCommand + ": " + output.Error().message, output.Error().code);
@@ -470,12 +470,12 @@ Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& i
     std::string extraConfig;
     if (params.readExtraConfigs.HasValue() && params.readExtraConfigs.Value())
     {
-        auto result = context.ExecuteCommand("source /etc/sysconfig/sshd 2>/dev/null && echo -n $OPTIONS");
+        auto result = context.ExecuteShellCommand("source /etc/sysconfig/sshd 2>/dev/null && echo -n $OPTIONS");
         if (result.HasValue() && result.Value() != "")
         {
             extraConfig += result.Value();
         }
-        result = context.ExecuteCommand("source /etc/crypto-policies/back-ends/opensshserver.config 2>/dev/null && echo -n $CRYPTO_POLICY");
+        result = context.ExecuteShellCommand("source /etc/crypto-policies/back-ends/opensshserver.config 2>/dev/null && echo -n $CRYPTO_POLICY");
         if (result.HasValue() && result.Value() != "")
         {
             extraConfig += " " + result.Value();
@@ -665,7 +665,7 @@ Result<std::string> UpdateSshdGlobals(const std::string& contents, const SshdOpt
 Result<bool> VerifyRunningSshd(const std::string& service, ContextInterface& context)
 {
     const auto query = "systemctl show " + service + " --property=MainPID --value";
-    auto output = context.ExecuteCommand(query);
+    auto output = context.ExecuteShellCommand(query);
     if (!output.HasValue())
         return output.Error();
     const auto pid = TrimWhiteSpaces(output.Value());
@@ -698,7 +698,7 @@ Result<bool> VerifyRunningSshd(const std::string& service, ContextInterface& con
     }
     if (size != sizeof(standard) || !std::equal(standard, standard + sizeof(standard), arguments))
         return Error("Running SSH arguments are nonstandard or unavailable", ENOTSUP);
-    auto confirmed = context.ExecuteCommand(query);
+    auto confirmed = context.ExecuteShellCommand(query);
     if (!confirmed.HasValue() || TrimWhiteSpaces(confirmed.Value()) != pid)
         return Error("SSH service MainPID changed during verification", EAGAIN);
     return true;
@@ -743,7 +743,7 @@ Result<std::string> SshdReloadService(ContextInterface& context)
     }
     for (const std::string service : {"sshd.service", "ssh.service"})
     {
-        auto state = context.ExecuteCommand("systemctl show " + service + " --property=LoadState --property=ActiveState");
+        auto state = context.ExecuteShellCommand("systemctl show " + service + " --property=LoadState --property=ActiveState");
         if (!state.HasValue())
         {
             return state.Error();
@@ -752,7 +752,7 @@ Result<std::string> SshdReloadService(ContextInterface& context)
         {
             continue;
         }
-        auto startup = context.ExecuteCommand("systemctl show " + service + " --property=ExecStart --value");
+        auto startup = context.ExecuteShellCommand("systemctl show " + service + " --property=ExecStart --value");
         if (!startup.HasValue())
         {
             return startup.Error();
@@ -938,7 +938,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& requested, Indicators
     }
     if (changes.empty() && before.Value() == Status::Compliant)
         return indicators.Compliant("SSH effective value and global declarations already satisfy the explicit target");
-    auto syntax = context.ExecuteCommand("/usr/sbin/sshd -t");
+    auto syntax = context.ExecuteShellCommand("/usr/sbin/sshd -t");
     if (!syntax.HasValue())
     {
         return syntax.Error();
@@ -962,7 +962,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& requested, Indicators
         }
         if (reloadAttempted)
         {
-            auto checked = context.ExecuteCommand("/usr/sbin/sshd -t");
+            auto checked = context.ExecuteShellCommand("/usr/sbin/sshd -t");
             if (!checked.HasValue())
             {
                 return Error(failure.message + "; restored SSH configuration validation failed: " + checked.Error().message, checked.Error().code);
@@ -970,7 +970,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& requested, Indicators
             auto live = VerifyRunningSshd(service.Value(), context);
             if (!live.HasValue())
                 return Error(failure.message + "; SSH reload recovery refused: " + live.Error().message, live.Error().code);
-            auto recovered = context.ExecuteCommand("systemctl reload " + service.Value());
+            auto recovered = context.ExecuteShellCommand("systemctl reload " + service.Value());
             if (!recovered.HasValue())
             {
                 return Error(failure.message + "; SSH reload recovery failed: " + recovered.Error().message, recovered.Error().code);
@@ -987,7 +987,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& requested, Indicators
         }
         ++installed;
     }
-    syntax = context.ExecuteCommand("/usr/sbin/sshd -t");
+    syntax = context.ExecuteShellCommand("/usr/sbin/sshd -t");
     if (!syntax.HasValue())
     {
         return rollback(syntax.Error());
@@ -1005,7 +1005,7 @@ Result<Status> RemediateSshdOption(const SshdOptionParams& requested, Indicators
     if (!live.HasValue())
         return rollback(live.Error());
     reloadAttempted = true;
-    auto reloaded = context.ExecuteCommand("systemctl reload " + service.Value());
+    auto reloaded = context.ExecuteShellCommand("systemctl reload " + service.Value());
     if (!reloaded.HasValue())
     {
         return rollback(reloaded.Error());

@@ -180,7 +180,7 @@ void KompliUnload(MMI_HANDLE clientSession, const char* componentName)
                                    std::to_string(telemetry_teardown_time) + " -n --verbose ";
         OsConfigLogDebug(g_log, "Exeuciting TelemetryBin %s", telemetryCmd.c_str());
 
-        auto result = engine->GetContext().ExecuteCommand(telemetryCmd);
+        auto result = engine->GetContext().ExecuteShellCommand(telemetryCmd);
         if (!result.HasValue())
         {
             OsConfigLogError(g_log, "Failed to execute telemetry %s command: error code %d message %s", telemetryCmd.c_str(), result.Error().code,

@@ -104,7 +104,7 @@ TEST_F(EnsureDconf, AuditNonCompliantValueNotEqual)
     mParams.key = "/org/gnome/login-screen/banner-message-text";
     mParams.operation = DconfOperation::Eq;
     mParams.value = "You *SHALL NOT PASS* (this login screen)";
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("You *SHALL* PASSS")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("You *SHALL* PASSS")));
     auto result = AuditDconfValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::NonCompliant);
@@ -115,7 +115,7 @@ TEST_F(EnsureDconf, AuditCompliantValueNotEqual)
     mParams.key = "/org/gnome/login-screen/banner-message-text";
     mParams.operation = DconfOperation::Ne;
     mParams.value = "You *SHALL NOT PASS* (this login screen)";
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("You *SHALL* PASSS")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("You *SHALL* PASSS")));
     auto result = AuditDconfValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -126,7 +126,7 @@ TEST_F(EnsureDconf, AuditCompliantValueEqual)
     mParams.key = "/org/gnome/login-screen/banner-message-text";
     mParams.operation = DconfOperation::Eq;
     mParams.value = "You *SHALL NOT PASS* (this login screen)";
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>(mParams.value)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>(mParams.value)));
     auto result = AuditDconfValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     ASSERT_EQ(result.Value(), Status::Compliant);
@@ -151,7 +151,7 @@ TEST_F(EnsureDconf, TypedStringComparisonPreservesBothVerdicts)
     for (const auto& test : cases)
     {
         mParams.operation = test.operation;
-        EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>(test.actual)));
+        EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>(test.actual)));
         IndicatorsTree indicators;
         indicators.Push("EnsureGsettings");
         auto result = AuditDconfValue(mParams, indicators, mContext);
@@ -169,12 +169,12 @@ TEST_F(EnsureDconf, TrailingNewlineAndLiteralWhitespaceStayLocal)
     mParams.key = "/org/gnome/login-screen/banner-message-text";
     mParams.value = "same";
     mParams.operation = DconfOperation::Eq;
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("same\n")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("same\n")));
     auto result = AuditDconfValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value(), Status::Compliant);
 
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("same ")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("same ")));
     result = AuditDconfValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
     EXPECT_EQ(result.Value(), Status::NonCompliant);
@@ -183,7 +183,7 @@ TEST_F(EnsureDconf, TrailingNewlineAndLiteralWhitespaceStayLocal)
 TEST_F(EnsureDconf, CommandFailurePropagatesWithoutIndicator)
 {
     mParams.key = "/org/gnome/login-screen/banner-message-text";
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>(Error("unavailable", EACCES))));
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>(Error("unavailable", EACCES))));
     auto result = AuditDconfValue(mParams, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, EACCES);
@@ -194,7 +194,7 @@ TEST_F(EnsureDconf, CommandFailurePropagatesWithoutIndicator)
 TEST_F(EnsureDconf, InvalidDirectOperationReturnsErrorWithoutCommandOrIndicator)
 {
     mParams.operation = static_cast<DconfOperation>(100);
-    EXPECT_CALL(mContext, ExecuteCommand(::testing::_)).Times(0);
+    EXPECT_CALL(mContext, ExecuteShellCommand(::testing::_)).Times(0);
     const auto result = AuditDconfValue(mParams, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     EXPECT_EQ(result.Error().code, EINVAL);
@@ -206,10 +206,10 @@ TEST_F(EnsureDconf, RemediateEqualValue)
     mParams.key = "/org/gnome/login-screen/banner-message-text";
     mParams.operation = DconfOperation::Eq;
     mParams.value = "'Authorized users only'";
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead()))
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead()))
         .WillOnce(::testing::Return(Result<std::string>("'Old banner'")))
         .WillOnce(::testing::Return(Result<std::string>(mParams.value)));
-    EXPECT_CALL(mContext, ExecuteCommand("dconf write \"/org/gnome/login-screen/banner-message-text\" \"'Authorized users only'\""))
+    EXPECT_CALL(mContext, ExecuteShellCommand("dconf write \"/org/gnome/login-screen/banner-message-text\" \"'Authorized users only'\""))
         .WillOnce(::testing::Return(Result<std::string>("")));
 
     auto result = RemediateDconfValue(mParams, mIndicators, mContext);
@@ -222,7 +222,7 @@ TEST_F(EnsureDconf, RemediateEqualCompliantIsNoOp)
     mParams.key = "/org/gnome/login-screen/banner-message-text";
     mParams.operation = DconfOperation::Eq;
     mParams.value = "'Authorized users only'";
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>(mParams.value)));
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>(mParams.value)));
 
     auto result = RemediateDconfValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
@@ -245,7 +245,7 @@ TEST_F(EnsureDconf, AuditEmptyValueDoesNotDereferenceEmptyString)
     mParams.key = "/org/gnome/login-screen/banner-message-text";
     mParams.operation = DconfOperation::Eq;
     mParams.value = "'Authorized users only'";
-    EXPECT_CALL(mContext, ExecuteCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("")));
+    EXPECT_CALL(mContext, ExecuteShellCommand(DconfRead())).WillOnce(::testing::Return(Result<std::string>("")));
 
     auto result = AuditDconfValue(mParams, mIndicators, mContext);
     ASSERT_TRUE(result.HasValue());
