@@ -1,5 +1,5 @@
 # TODO: Add mcr.io retagged images
-FROM oraclelinux:8@sha256:6c3302a3acf44d16d5a1b5470eaeb64012bb8dd3d1243e5f2b24b2759d5ce99d
+FROM oraclelinux:8@sha256:da79d1c2f2843d535a6f7f6859fb312636c7f2aa9d0c48a99af1d90a3f5904aa
 
 RUN yum install -y \
     autoconf \
