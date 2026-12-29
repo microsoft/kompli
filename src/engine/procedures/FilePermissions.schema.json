@@ -124,6 +124,11 @@
                 "behavior": {
                   "type": "string",
                   "description": "Behavior when checking file existence"
+                },
+                "configurationVersion": {
+                  "type": "string",
+                  "description": "Select audit-only physical file selection or a single directory check",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:(2)$|(^2$))"
                 }
               }
             }
@@ -254,6 +259,11 @@
                 "behavior": {
                   "type": "string",
                   "description": "Behavior when checking file existence"
+                },
+                "configurationVersion": {
+                  "type": "string",
+                  "description": "Select audit-only physical file selection or a single directory check",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:(2)$|(^2$))"
                 }
               }
             }

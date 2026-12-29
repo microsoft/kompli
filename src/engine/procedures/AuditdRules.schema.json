@@ -29,6 +29,11 @@
                 "requiredOptions": {
                   "type": "string",
                   "description": "Options that should be included on the rule line, colon separated"
+                },
+                "configurationVersion": {
+                  "type": "string",
+                  "description": "Select coverage across available audit sources instead of requiring both sources",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:(5)$|(^5$))"
                 }
               }
             }

@@ -23,6 +23,11 @@
                   "type": "string",
                   "description": "Apply the CIS low-access logfile profile rather than the standard profile.",
                   "pattern": "(^\\$[a-zA-Z0-9_]+:((true|false))$|(^(true|false)$))"
+                },
+                "configurationVersion": {
+                  "type": "string",
+                  "description": "Audit package-manager and system log classes, including linked files",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:(4)$|(^4$))"
                 }
               }
             }
@@ -52,6 +57,11 @@
                   "type": "string",
                   "description": "Apply the CIS low-access logfile profile rather than the standard profile.",
                   "pattern": "(^\\$[a-zA-Z0-9_]+:((true|false))$|(^(true|false)$))"
+                },
+                "configurationVersion": {
+                  "type": "string",
+                  "description": "Audit package-manager and system log classes, including linked files",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:(4)$|(^4$))"
                 }
               }
             }

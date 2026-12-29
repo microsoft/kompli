@@ -8,6 +8,7 @@
 #include "Result.h"
 
 #include <arpa/inet.h>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,7 @@ public:
     bool IsLocal() const;
 };
 
+bool ReadSocketColumns(std::istream& row, std::string& protocol, std::string& local);
 Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context);
 
 } // namespace Kompli

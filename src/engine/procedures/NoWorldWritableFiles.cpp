@@ -7,6 +7,7 @@
 #include <CommonUtils.h>
 #include <Evaluator.h>
 #include <FilesystemScanner.h>
+#include <LocalFilesystem.h>
 #include <NoWorldWritableFiles.h>
 #include <sys/stat.h>
 
@@ -14,6 +15,22 @@ namespace Kompli
 {
 
 static constexpr int maxWritable = 3;
+
+Result<Status> AuditLocalWorldWritableFiles(IndicatorsTree& indicators, ContextInterface& context)
+{
+    auto result = CheckLocalFiles(context, [&](const std::string& path, const struct stat& info) -> Result<Status> {
+        if ((info.st_mode & S_IWOTH) && (S_ISREG(info.st_mode) || (S_ISDIR(info.st_mode) && !(info.st_mode & S_ISVTX))))
+        {
+            return indicators.NonCompliant("World-writable file or non-sticky directory: " + path);
+        }
+        return Status::Compliant;
+    });
+    if (!result.HasValue() || result.Value() != Status::Compliant)
+    {
+        return result;
+    }
+    return indicators.Compliant("Local files and directories restrict writes by others");
+}
 
 Result<Status> AuditNoWorldWritableFiles(IndicatorsTree& indicators, ContextInterface& context)
 {

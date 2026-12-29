@@ -20,6 +20,10 @@
                 "mountPoint": {
                   "type": "string",
                   "description": "Mount point to check"
+                },
+                "requirePersistent": {
+                  "type": "string",
+                  "description": "Require nonvolatile backing storage for the mounted target"
                 }
               }
             }

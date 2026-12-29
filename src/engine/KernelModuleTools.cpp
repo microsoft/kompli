@@ -5,10 +5,14 @@
 #include <Evaluator.h>
 #include <KernelModuleTools.h>
 #include <algorithm>
+#include <cerrno>
+#include <cstring>
 #include <dirent.h>
 #include <fts.h>
 #include <iostream>
+#include <memory>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
@@ -101,6 +105,76 @@ Result<bool> SearchFilesystemForModuleName(std::string& moduleName, ContextInter
         }
     }
     return moduleFound;
+}
+
+Result<bool> HasInstalledModuleDirectory(const std::string& type, const std::string& name, ContextInterface& context)
+{
+    using Directory = std::unique_ptr<DIR, int (*)(DIR*)>;
+    std::set<std::pair<dev_t, ino_t>> visited;
+    for (const auto* root : {"/lib/modules", "/usr/lib/modules"})
+    {
+        const std::string path = context.GetSpecialFilePath(root);
+        Directory versions(opendir(path.c_str()), closedir);
+        if (!versions)
+        {
+            if (errno == ENOENT)
+            {
+                continue;
+            }
+            return Error("Cannot open kernel module directory " + path, errno);
+        }
+        struct stat metadata;
+        if (fstat(dirfd(versions.get()), &metadata) != 0)
+        {
+            return Error("Cannot identify kernel module directory " + path, errno);
+        }
+        if (!visited.emplace(metadata.st_dev, metadata.st_ino).second)
+        {
+            continue;
+        }
+        for (errno = 0;; errno = 0)
+        {
+            const auto* version = readdir(versions.get());
+            if (!version)
+            {
+                if (errno != 0)
+                {
+                    return Error("Cannot enumerate installed kernels", errno);
+                }
+                break;
+            }
+            if (version->d_name[0] == '.')
+            {
+                continue;
+            }
+            for (const auto* tree : {"kernel", "extra", "updates"})
+            {
+                const std::string target = path + "/" + version->d_name + "/" + tree + "/" + type + "/" + name;
+                Directory entries(opendir(target.c_str()), closedir);
+                if (!entries)
+                {
+                    if (errno == ENOENT || errno == ENOTDIR)
+                    {
+                        continue;
+                    }
+                    return Error("Cannot open module directory " + target, errno);
+                }
+                errno = 0;
+                while (const auto* entry = readdir(entries.get()))
+                {
+                    if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
+                    {
+                        return true;
+                    }
+                }
+                if (errno != 0)
+                {
+                    return Error("Cannot enumerate module directory " + target, errno);
+                }
+            }
+        }
+    }
+    return false;
 }
 
 static std::string UnderscoreForRegex(std::string input)
@@ -207,7 +281,7 @@ Result<bool> IsModuleAvailableInRunningKernel(const std::string& moduleName, Con
     return false;
 }
 
-Result<Status> IsKernelModuleBlocked(std::string moduleName, bool requireMask, IndicatorsTree& indicators, ContextInterface& context)
+Result<Status> IsKernelModuleBlocked(std::string moduleName, bool requireMask, IndicatorsTree& indicators, ContextInterface& context, bool exactCommand)
 {
     Result<std::string> modprobeOutput = context.ExecuteCommand("modprobe --showconfig");
     if (modprobeOutput.HasValue())
@@ -221,7 +295,7 @@ Result<Status> IsKernelModuleBlocked(std::string moduleName, bool requireMask, I
                 "^black"
                 "list"
                 "\\s+" +
-                UnderscoreForRegex(moduleName) + "$");
+                UnderscoreForRegex(moduleName) + (exactCommand ? "\\s*$" : "$"));
         }
         catch (std::exception& e)
         {
@@ -238,7 +312,8 @@ Result<Status> IsKernelModuleBlocked(std::string moduleName, bool requireMask, I
             std::regex modprobeInstallRegex;
             try
             {
-                modprobeInstallRegex = std::regex("^install\\s+" + UnderscoreForRegex(moduleName) + "\\s+(/usr)?/bin/(true|false)");
+                modprobeInstallRegex =
+                    std::regex("^install\\s+" + UnderscoreForRegex(moduleName) + "\\s+(/usr)?/bin/(true|false)" + (exactCommand ? "(\\s|$)" : ""));
             }
             catch (std::exception& e)
             {

@@ -6,6 +6,29 @@
         {
           "type": "object",
           "required": [
+            "InstalledPackageRequiredBy"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "InstalledPackageRequiredBy": {
+              "type": "object",
+              "required": [
+                "packageName"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "packageName": {
+                  "type": "string",
+                  "description": "Installed RPM package whose reverse dependencies are checked locally",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:([A-Za-z0-9][A-Za-z0-9+._-]{0,254})$|(^[A-Za-z0-9][A-Za-z0-9+._-]{0,254}$))"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "PackageInstalled"
           ],
           "additionalProperties": false,

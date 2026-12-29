@@ -9,6 +9,7 @@ namespace Kompli
 {
 
 Result<Status> AuditNoWorldWritableFiles(IndicatorsTree& indicators, ContextInterface& context);
+Result<Status> AuditLocalWorldWritableFiles(IndicatorsTree& indicators, ContextInterface& context);
 
 } // namespace Kompli
 #endif // KOMPLI_PROCEDURES_NO_WORLD_WRITABLE_FILES_H

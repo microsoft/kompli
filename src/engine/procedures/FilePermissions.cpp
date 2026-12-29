@@ -29,6 +29,23 @@ Result<Status> EnsureFilePermissionsCollectionHelper(const FilePermissionsCollec
     const auto behavior = params.behavior.Value();
     auto log = context.GetLogHandle();
     const bool numericOwnership = params.maximumUid.HasValue() || params.maximumGid.HasValue();
+    const bool physical = params.configurationVersion.HasValue();
+    if (physical)
+    {
+        if (params.configurationVersion.Value() != "2" || params.directory.empty() || params.directory.front() != '/' || params.filePattern.empty() ||
+            params.filePattern.find('/') != std::string::npos || params.filePatternIsRegex.Value() || params.allFileTypes.Value() || numericOwnership ||
+            params.groupId.HasValue() || params.permissions.HasValue() || (!params.owner.HasValue() && !params.group.HasValue() && !params.mask.HasValue()) ||
+            (params.directoriesOnly.Value() ? params.recurse.ValueOr(true) || behavior != Behavior::AtLeastOneExists || params.filePattern != "*" :
+                                              !params.recurse.ValueOr(true) || behavior != Behavior::CheckIfExists))
+        {
+            return Error("Invalid physical collection options", EINVAL);
+        }
+        if (isRemediation)
+        {
+            return Error("Physical collection checks are audit-only", ENOTSUP);
+        }
+    }
+    const bool strict = numericOwnership || physical;
     if ((params.groupId.HasValue() && (params.group.HasValue() || numericOwnership || params.groupId.Value() < 0)))
     {
         return Error("Invalid numeric group ID collection parameters", EINVAL);
@@ -65,12 +82,13 @@ Result<Status> EnsureFilePermissionsCollectionHelper(const FilePermissionsCollec
     // Respect explicit false; default behavior when unset is true
     bool recurse = params.recurse.ValueOr(true);
     char* const paths[] = {&directory[0], nullptr};
-    const int walkFlags = FTS_PHYSICAL | FTS_NOCHDIR | (isRemediation ? 0 : FTS_COMFOLLOW);
+    const bool followRoot = !isRemediation && (!physical || params.directoriesOnly.Value());
+    const int walkFlags = FTS_PHYSICAL | FTS_NOCHDIR | (followRoot ? FTS_COMFOLLOW : 0);
     FTS* ftsp = fts_open(paths, walkFlags, nullptr);
 
     if (!ftsp)
     {
-        if (numericOwnership && errno != ENOENT)
+        if (strict && errno != ENOENT)
         {
             return Error("Cannot open ownership traversal for '" + directory + "'", errno);
         }
@@ -93,19 +111,31 @@ Result<Status> EnsureFilePermissionsCollectionHelper(const FilePermissionsCollec
         entry = fts_read(ftsp);
         if (entry == nullptr)
         {
-            if (numericOwnership && errno != 0)
+            if (strict && errno != 0)
             {
                 return Error("Cannot finish ownership traversal", errno);
             }
             break;
         }
-        if (numericOwnership && (entry->fts_info == FTS_ERR || entry->fts_info == FTS_DNR || entry->fts_info == FTS_NS))
+        if (strict && (entry->fts_info == FTS_ERR || entry->fts_info == FTS_DNR || entry->fts_info == FTS_NS))
         {
             if (entry->fts_level == 0 && entry->fts_errno == ENOENT)
             {
                 continue;
             }
             return Error("Cannot inspect ownership of '" + std::string(entry->fts_path) + "'", entry->fts_errno);
+        }
+        if (physical && entry->fts_level == 0)
+        {
+            if (entry->fts_info != FTS_D && entry->fts_info != FTS_DP)
+            {
+                return params.directoriesOnly.Value() ? indicators.NonCompliant("Not a directory: " + directory) :
+                                                        indicators.Compliant("No collection directory at " + directory);
+            }
+            if (params.directoriesOnly.Value())
+            {
+                fts_set(ftsp, entry, FTS_SKIP);
+            }
         }
         const bool selectedType = params.allFileTypes.Value() ?
                                       (entry->fts_level > 0 && (entry->fts_info == FTS_F || entry->fts_info == FTS_D || entry->fts_info == FTS_SL ||
@@ -170,6 +200,10 @@ Result<Status> EnsureFilePermissionsCollectionHelper(const FilePermissionsCollec
 
     if (Behavior::CheckIfExists == behavior || Behavior::AnyExist == behavior)
     {
+        if (physical && numberOfCompliantFiles == 0 && numberOfNonCompliantFiles == 0)
+        {
+            return indicators.Compliant("No matching regular files in " + directory);
+        }
         if (numberOfNonCompliantFiles == 0)
         {
             OsConfigLogDebug(log, "All matching files in '%s' match expected permissions", directory.c_str());

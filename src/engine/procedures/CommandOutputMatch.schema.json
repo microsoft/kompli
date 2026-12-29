@@ -33,6 +33,33 @@
                 "type": {
                   "type": "string",
                   "description": "Type of regex, P for Perl (default) or E for Extended"
+                },
+                "noneMatches": {
+                  "type": "string",
+                  "description": "Require a successful boot-entry query and no matching output line"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "ProcessDomainReport"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "ProcessDomainReport": {
+              "type": "object",
+              "required": [
+                "domain"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "domain": {
+                  "type": "string",
+                  "description": "Exact process security domain to count without reporting process details",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:([A-Za-z0-9_]+)$|(^[A-Za-z0-9_]+$))"
                 }
               }
             }

@@ -3,11 +3,108 @@
 
 #include <CommonUtils.h>
 #include <Evaluator.h>
+#include <FirewalldZoneTargets.h>
 #include <StringTools.h>
+#include <cerrno>
+#include <regex>
 #include <sstream>
 
 namespace Kompli
 {
+namespace
+{
+std::vector<std::string> ActiveZones(const std::string& output)
+{
+    std::vector<std::string> zones;
+    std::istringstream stream(output);
+    std::string line;
+    while (std::getline(stream, line))
+    {
+        if (line.empty() || line[0] == ' ' || line[0] == '\t')
+        {
+            continue;
+        }
+        std::istringstream fields(line);
+        std::string zone;
+        if (fields >> zone)
+        {
+            zones.push_back(zone);
+        }
+    }
+    return zones;
+}
+
+Result<bool> ZoneQuery(ContextInterface& context, const std::string& command)
+{
+    const auto result = context.ExecuteCommand(command);
+    if (result.HasValue() && TrimWhiteSpaces(result.Value()) == "yes")
+    {
+        return true;
+    }
+    // A negative firewall-cmd query prints "no" and returns one.
+    if (!result.HasValue() && result.Error().code == 1 && TrimWhiteSpaces(result.Error().message) == "no")
+    {
+        return false;
+    }
+    return Error("Could not determine permanent ICMP policy", result.HasValue() ? EBADMSG : result.Error().code);
+}
+} // namespace
+
+Result<Status> AuditFirewalldTimestampProtection(IndicatorsTree& indicators, ContextInterface& context)
+{
+    const auto active = context.ExecuteCommand("firewall-cmd --get-active-zones");
+    if (!active.HasValue())
+    {
+        return indicators.NonCompliant("Cannot list active firewalld zones");
+    }
+    const auto zones = ActiveZones(active.Value());
+    if (zones.empty())
+    {
+        return indicators.NonCompliant("No active firewalld zones");
+    }
+    for (const auto& zone : zones)
+    {
+        static const std::regex name("[A-Za-z0-9_.-]+");
+        if (!std::regex_match(zone, name))
+        {
+            return Error("Invalid firewalld zone name", EBADMSG);
+        }
+        const auto command = "firewall-cmd --permanent --zone=\"" + zone + "\" ";
+        const auto target = context.ExecuteCommand(command + "--get-target");
+        if (!target.HasValue() || TrimWhiteSpaces(target.Value()).empty())
+        {
+            return Error("Cannot determine target of zone " + zone, target.HasValue() ? ENODATA : target.Error().code);
+        }
+        const auto policy = TrimWhiteSpaces(target.Value());
+        if (policy == "ACCEPT")
+        {
+            indicators.Compliant("Trusted zone " + zone + " is exempt");
+            continue;
+        }
+        if (policy == "DROP" || policy == "REJECT" || policy == "%%REJECT%%")
+        {
+            continue;
+        }
+        const auto inverted = ZoneQuery(context, command + "--query-icmp-block-inversion");
+        if (!inverted.HasValue())
+        {
+            return inverted.Error();
+        }
+        for (const auto* type : {"timestamp-request", "timestamp-reply"})
+        {
+            const auto blocked = ZoneQuery(context, command + "--query-icmp-block=" + type);
+            if (!blocked.HasValue())
+            {
+                return blocked.Error();
+            }
+            if (blocked.Value() == inverted.Value())
+            {
+                return indicators.NonCompliant("Zone " + zone + " permits " + type);
+            }
+        }
+    }
+    return indicators.Compliant("All applicable zones block ICMP timestamps");
+}
 
 Result<Status> AuditFirewalldZoneTargets(IndicatorsTree& indicators, ContextInterface& context)
 {
@@ -31,26 +128,7 @@ Result<Status> AuditFirewalldZoneTargets(IndicatorsTree& indicators, ContextInte
         return indicators.NonCompliant("Failed to execute firewall-cmd --get-active-zones: " + zonesResult.Error().message);
     }
 
-    // Parse zone names: non-indented lines contain zone names as the first word
-    std::vector<std::string> zones;
-    {
-        std::istringstream stream(zonesResult.Value());
-        std::string line;
-        while (std::getline(stream, line))
-        {
-            if (line.empty() || line[0] == ' ' || line[0] == '\t')
-            {
-                continue;
-            }
-
-            std::istringstream iss(line);
-            std::string zone;
-            if (iss >> zone)
-            {
-                zones.push_back(zone);
-            }
-        }
-    }
+    const auto zones = ActiveZones(zonesResult.Value());
 
     if (zones.empty())
     {

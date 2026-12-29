@@ -156,16 +156,25 @@
           "$ref": "procedures/AideAttributes.schema.json#/definitions/audit"
         },
         {
+          "$ref": "procedures/AideSchedule.schema.json#/definitions/audit"
+        },
+        {
           "$ref": "procedures/AksCommand.schema.json#/definitions/audit"
         },
         {
           "$ref": "procedures/ApparmorProfileState.schema.json#/definitions/audit"
         },
         {
+          "$ref": "procedures/AuditdConfigState.schema.json#/definitions/audit"
+        },
+        {
           "$ref": "procedures/AuditdRules.schema.json#/definitions/audit"
         },
         {
           "$ref": "procedures/AuditdWatch.schema.json#/definitions/audit"
+        },
+        {
+          "$ref": "procedures/AuthselectProfile.schema.json#/definitions/audit"
         },
         {
           "$ref": "procedures/BenchmarkSettings.schema.json#/definitions/audit"
@@ -178,6 +187,9 @@
         },
         {
           "$ref": "procedures/DefaultUmask.schema.json#/definitions/audit"
+        },
+        {
+          "$ref": "procedures/DnfSignatureCheck.schema.json#/definitions/audit"
         },
         {
           "$ref": "procedures/FileExists.schema.json#/definitions/audit"
@@ -255,6 +267,9 @@
           "$ref": "procedures/RootPathSecurity.schema.json#/definitions/audit"
         },
         {
+          "$ref": "procedures/RsyslogConfig.schema.json#/definitions/audit"
+        },
+        {
           "$ref": "procedures/SCE.schema.json#/definitions/audit"
         },
         {
@@ -313,16 +328,25 @@
           "$ref": "procedures/AideAttributes.schema.json#/definitions/remediation"
         },
         {
+          "$ref": "procedures/AideSchedule.schema.json#/definitions/remediation"
+        },
+        {
           "$ref": "procedures/AksCommand.schema.json#/definitions/remediation"
         },
         {
           "$ref": "procedures/ApparmorProfileState.schema.json#/definitions/remediation"
         },
         {
+          "$ref": "procedures/AuditdConfigState.schema.json#/definitions/remediation"
+        },
+        {
           "$ref": "procedures/AuditdRules.schema.json#/definitions/remediation"
         },
         {
           "$ref": "procedures/AuditdWatch.schema.json#/definitions/remediation"
+        },
+        {
+          "$ref": "procedures/AuthselectProfile.schema.json#/definitions/remediation"
         },
         {
           "$ref": "procedures/BenchmarkSettings.schema.json#/definitions/remediation"
@@ -335,6 +359,9 @@
         },
         {
           "$ref": "procedures/DefaultUmask.schema.json#/definitions/remediation"
+        },
+        {
+          "$ref": "procedures/DnfSignatureCheck.schema.json#/definitions/remediation"
         },
         {
           "$ref": "procedures/FileExists.schema.json#/definitions/remediation"
@@ -410,6 +437,9 @@
         },
         {
           "$ref": "procedures/RootPathSecurity.schema.json#/definitions/remediation"
+        },
+        {
+          "$ref": "procedures/RsyslogConfig.schema.json#/definitions/remediation"
         },
         {
           "$ref": "procedures/SCE.schema.json#/definitions/remediation"

@@ -6,6 +6,21 @@
         {
           "type": "object",
           "required": [
+            "LocalUnownedFiles"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "LocalUnownedFiles": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "NoUnownedFiles"
           ],
           "additionalProperties": false,

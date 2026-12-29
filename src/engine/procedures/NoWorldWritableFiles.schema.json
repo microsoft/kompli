@@ -6,6 +6,21 @@
         {
           "type": "object",
           "required": [
+            "LocalWorldWritableFiles"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "LocalWorldWritableFiles": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
             "NoWorldWritableFiles"
           ],
           "additionalProperties": false,

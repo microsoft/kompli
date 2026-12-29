@@ -55,6 +55,27 @@ TEST_F(SystemdUnitStateTest, NullTest)
     ASSERT_FALSE(result.HasValue());
 }
 
+TEST_F(SystemdUnitStateTest, EffectiveStartChecksOnlyTheExecutable)
+{
+    SystemdUnitStateParams params;
+    params.unitName = "example.service";
+    params.execStart = Pattern::Make("/opt/(helper|launcher)").Value();
+    EXPECT_CALL(mContext, ExecuteCommand("systemctl show -p ExecStart --value example.service"))
+        .WillOnce(::testing::Return(Result<std::string>("{ path=/opt/helper ; argv[]=/opt/helper --private ; }")))
+        .WillOnce(::testing::Return(Result<std::string>("{ path=/opt/other ; argv[]=/opt/other /opt/helper ; }")))
+        .WillOnce(::testing::Return(Result<std::string>("{ path=/opt/helper-debug ; argv[]=/opt/helper-debug ; }")))
+        .WillOnce(::testing::Return(Result<std::string>("")))
+        .WillOnce(::testing::Return(Result<std::string>(Error(127))));
+    for (const auto expected : {Status::Compliant, Status::NonCompliant, Status::NonCompliant, Status::NonCompliant, Status::NonCompliant})
+    {
+        auto result = AuditSystemdUnitState(params, mIndicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+    params.unitName = "--invalid.service";
+    EXPECT_FALSE(AuditSystemdUnitState(params, mIndicators, mContext).HasValue());
+}
+
 TEST_F(SystemdUnitStateTest, argTestNoStateCheck)
 {
 

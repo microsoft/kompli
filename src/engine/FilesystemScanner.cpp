@@ -145,8 +145,12 @@ FilesystemScanner::FilesystemScanner(std::string rootDir, std::string cachePath,
     }
 }
 
-Result<std::shared_ptr<const FilesystemScanner::FSCache>> FilesystemScanner::GetFullFilesystem()
+Result<std::shared_ptr<const FilesystemScanner::FSCache>> FilesystemScanner::GetFullFilesystem(bool requireFresh)
 {
+    if (requireFresh && m_cache && m_softTimeout > 0 && ::time(nullptr) - m_cache->scan_end_time >= m_softTimeout)
+    {
+        LoadCache();
+    }
     // Ensure we have a cache (may trigger background build + optional wait).
     if (!m_cache)
     {
@@ -203,6 +207,10 @@ Result<std::shared_ptr<const FilesystemScanner::FSCache>> FilesystemScanner::Get
     {
         // Return current (stale) data and refresh in the background (only launch once)
         BackgroundScan(root, cachePath, lockPath);
+        if (requireFresh)
+        {
+            return Error("Filesystem snapshot is stale; refresh requested", EAGAIN);
+        }
         return Result<std::shared_ptr<const FSCache>>(std::static_pointer_cast<const FSCache>(m_cache));
     }
 
@@ -430,14 +438,26 @@ bool FilesystemScanner::LoadCache()
         {
             continue;
         }
-        std::istringstream ls(line);
-        std::string name;
+        // The V1 writer appends nine space-delimited numbers to an unquoted path.
+        auto separator = line.size();
+        for (int i = 0; i < 9 && separator != std::string::npos && separator > 0; ++i)
+        {
+            separator = line.rfind(' ', separator - 1);
+        }
+        if (separator == std::string::npos || separator == 0)
+        {
+            cache->incomplete = true;
+            continue;
+        }
+        std::string name = line.substr(0, separator);
+        std::istringstream ls(line.substr(separator + 1));
         unsigned long long dev = 0, ino = 0;
         unsigned mode = 0, nlink = 0;
         long long uid = 0, size = 0, blocks = 0;
         long gid = 0, blksize = 0;
-        if (!(ls >> name >> dev >> ino >> mode >> nlink >> uid >> gid >> size >> blksize >> blocks))
+        if (!(ls >> dev >> ino >> mode >> nlink >> uid >> gid >> size >> blksize >> blocks))
         {
+            cache->incomplete = true;
             continue; // malformed
         }
         struct stat st;
@@ -452,6 +472,7 @@ bool FilesystemScanner::LoadCache()
         st.st_blocks = static_cast<blkcnt_t>(blocks);
         cache->entries.insert(std::make_pair(std::move(name), FSEntry{st}));
     }
+    cache->incomplete = cache->incomplete || ifs.bad();
     if (!cache->entries.empty())
     {
         m_cache = cache;

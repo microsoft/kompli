@@ -9,5 +9,6 @@
 namespace Kompli
 {
 Result<Status> AuditRootPathSecurity(IndicatorsTree& indicators, ContextInterface& context);
+Result<Status> AuditRootLoginPath(IndicatorsTree& indicators, ContextInterface& context);
 } // namespace Kompli
 #endif // KOMPLI_PROCEDURES_ROOT_PATH_SECURITY_H

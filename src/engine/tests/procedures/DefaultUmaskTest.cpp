@@ -47,6 +47,38 @@ protected:
     }
 };
 
+TEST_F(EnsureDefaultUserUmaskIsConfiguredTest, EffectiveLoginMaskRequiresEveryDeniedBit)
+{
+    EXPECT_CALL(mContext, ExecuteCommand(testing::EndsWith("su - root -c 'umask'")))
+        .WillOnce(testing::Return(Result<string>("0031\n")))
+        .WillOnce(testing::Return(Result<string>("0077")))
+        .WillOnce(testing::Return(Result<string>("0047")))
+        .WillOnce(testing::Return(Result<string>("022x")))
+        .WillOnce(testing::Return(Result<string>(Error(127))));
+    for (auto expected : {Status::Compliant, Status::Compliant, Status::NonCompliant, Status::NonCompliant, Status::NonCompliant})
+    {
+        const auto result = Kompli::AuditRootLoginUmask({"0031"}, mIndicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+    EXPECT_FALSE(Kompli::AuditRootLoginUmask({"0090"}, mIndicators, mContext).HasValue());
+}
+
+TEST_F(EnsureDefaultUserUmaskIsConfiguredTest, ShellMasksCheckEveryAssignmentAndOnlyShellFiles)
+{
+    mContext.SetSpecialFilePath("/etc/login.defs", mContext.MakeTempfile("UMASK 000"));
+    const auto file = mContext.GetTempdirPath() + "/sh.local";
+    for (const auto& sample : std::vector<std::pair<string, Status>>{{"# umask 000\n", Status::Compliant}, {"umask 027\numask 077", Status::Compliant},
+             {"umask u=rwx,g=rx,o=", Status::Compliant}, {"umask g-w,o-rwx", Status::Compliant}, {"umask g-w,o-rwx,g+w", Status::NonCompliant},
+             {"umask 022\numask 077\n", Status::NonCompliant}, {"umask 029", Status::NonCompliant}})
+    {
+        std::ofstream(file) << sample.first;
+        const auto result = Kompli::AuditShellInitUmask({"027"}, mIndicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(sample.second, result.Value());
+    }
+}
+
 TEST_F(EnsureDefaultUserUmaskIsConfiguredTest, CorrectValue_1)
 {
     auto filename = mContext.MakeTempfile("umask 027");

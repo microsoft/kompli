@@ -3,7 +3,9 @@
 
 #include <AtomicFile.h>
 #include <CommonUtils.h>
+#include <DefaultUmask.h>
 #include <Evaluator.h>
+#include <FileTreeWalk.h>
 #include <PasswordEntriesIterator.h>
 #include <ScopeGuard.h>
 #include <StringTools.h>
@@ -15,7 +17,9 @@
 #include <pwd.h>
 #include <regex>
 #include <shadow.h>
+#include <sstream>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 using std::ifstream;
@@ -280,6 +284,140 @@ Result<Optional<UmaskChange>> FindUmaskChange(const vector<string>& locations, c
     return Optional<UmaskChange>();
 }
 } // anonymous namespace
+
+namespace
+{
+Result<unsigned int> OctalMask(const string& value)
+{
+    if ((value.size() != 3 && value.size() != 4) || value.find_first_not_of("01234567") != string::npos)
+    {
+        return Error("Expected a three or four digit octal mask", EINVAL);
+    }
+    return TryStringToUint(value, 8);
+}
+
+Result<unsigned int> ShellMask(const string& value)
+{
+    if (value.empty() || value.front() == '-' || value.back() == ',' || value.find_first_not_of("01234567") == string::npos)
+    {
+        return OctalMask(value);
+    }
+    static const std::regex expression("([augo]*)([-+=])([rwx]*)");
+    std::istringstream clauses(value);
+    string clause;
+    unsigned int denied = 0;
+    while (std::getline(clauses, clause, ','))
+    {
+        std::smatch match;
+        if (!std::regex_match(clause, match, expression))
+        {
+            return Error("Invalid symbolic mask", EINVAL);
+        }
+        const auto who = match[1].str();
+        const auto permissions = match[3].str();
+        const auto allowed = static_cast<unsigned>(~ParseSymbolicValue(permissions, permissions, permissions)) & 0777;
+        const bool all = who.empty() || who.find('a') != string::npos;
+        const unsigned int selected = (all || who.find('u') != string::npos ? 0700 : 0) | (all || who.find('g') != string::npos ? 0070 : 0) |
+                                      (all || who.find('o') != string::npos ? 0007 : 0);
+        if (match[2] == "=")
+        {
+            denied = (denied & ~selected) | (selected & ~allowed);
+        }
+        else if (match[2] == "-")
+        {
+            denied |= selected & allowed;
+        }
+        else
+        {
+            denied &= ~(selected & allowed);
+        }
+    }
+    return denied;
+}
+} // namespace
+
+Result<Status> AuditRootLoginUmask(const UmaskFloorParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    const auto floor = OctalMask(params.floor);
+    if (!floor.HasValue())
+    {
+        return floor.Error();
+    }
+    const auto output = context.ExecuteCommand(geteuid() == 0 ? "su - root -c 'umask'" : "sudo -n su - root -c 'umask'");
+    if (!output.HasValue())
+    {
+        return indicators.NonCompliant("Cannot read root login umask");
+    }
+    const auto observed = OctalMask(TrimWhiteSpaces(output.Value()));
+    if (!observed.HasValue())
+    {
+        return indicators.NonCompliant("Invalid root login umask");
+    }
+    if ((observed.Value() & floor.Value()) != floor.Value())
+    {
+        return indicators.NonCompliant("Root login umask does not deny all bits in " + params.floor);
+    }
+    return indicators.Compliant("Root login umask meets " + params.floor);
+}
+
+Result<Status> AuditShellInitUmask(const UmaskFloorParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    const auto floor = OctalMask(params.floor);
+    if (!floor.HasValue())
+    {
+        return floor.Error();
+    }
+    const auto profile = context.GetSpecialFilePath("/etc/profile.d/");
+    vector<string> paths{context.GetSpecialFilePath("/etc/profile"), context.GetSpecialFilePath("/etc/bashrc"), context.GetSpecialFilePath("/etc/bash.bashrc")};
+    const auto files = FileTreeWalk(
+        profile,
+        [&](const string& dir, const string& name, const struct stat& info) -> Result<Status> {
+            if (S_ISREG(info.st_mode) && ((name.size() >= 3 && name.compare(name.size() - 3, 3, ".sh") == 0) || (dir == profile && name == "sh.local")))
+            {
+                paths.push_back(dir + "/" + name);
+            }
+            return Status::Compliant;
+        },
+        BreakOnNonCompliant::True, context);
+    if (!files.HasValue())
+    {
+        return files.Error();
+    }
+    bool found = false;
+    for (const auto& path : paths)
+    {
+        std::ifstream input(path);
+        if (!input)
+        {
+            if (errno == ENOENT)
+            {
+                continue;
+            }
+            return Error("Cannot open shell initialization file " + path, errno);
+        }
+        string line;
+        while (std::getline(input, line))
+        {
+            std::istringstream words(StripComment(line));
+            string command;
+            string value;
+            if (words >> command >> value && ToLower(command) == "umask")
+            {
+                found = true;
+                const auto mask = ShellMask(value);
+                if (!mask.HasValue() || (mask.Value() & floor.Value()) != floor.Value())
+                {
+                    return indicators.NonCompliant("Invalid or insufficient umask in " + path);
+                }
+            }
+        }
+        if (input.bad())
+        {
+            return Error("Cannot read shell initialization file " + path, EIO);
+        }
+    }
+    return indicators.Compliant(found ? "All shell umasks meet " + params.floor : "No shell umask assignments");
+}
 
 Result<Status> AuditDefaultUmask(IndicatorsTree& indicators, ContextInterface& context)
 {

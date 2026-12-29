@@ -6,6 +6,7 @@
 
 #include <Evaluator.h>
 #include <Separated.h>
+#include <vector>
 
 namespace Kompli
 {
@@ -19,8 +20,13 @@ struct AuditdRulesParams
 
     /// Options that should be included on the rule line, colon separated
     Separated<std::string, ':'> requiredOptions;
+
+    /// Select coverage across available audit sources instead of requiring both sources
+    /// pattern: ^5$
+    Optional<std::string> configurationVersion;
 };
 
 Result<Status> AuditAuditdRules(const AuditdRulesParams& params, IndicatorsTree& indicators, ContextInterface& context);
+Result<std::vector<std::string>> ReadPersistentAuditRules(ContextInterface& context);
 } // namespace Kompli
 #endif // KOMPLI_PROCEDURES_AUDITD_RULES_H

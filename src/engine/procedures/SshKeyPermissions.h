@@ -25,6 +25,8 @@ struct SshKeyPermissionsParams
 
 Result<Status> AuditSshKeyPermissions(const SshKeyPermissionsParams& params, IndicatorsTree& indicators, ContextInterface& context);
 Result<Status> RemediateSshKeyPermissions(const SshKeyPermissionsParams& params, IndicatorsTree& indicators, ContextInterface& context);
+Result<Status> AuditSshHostPrivateKeyPermissions(IndicatorsTree& indicators, ContextInterface& context);
+Result<Status> AuditSshBannerPermissions(IndicatorsTree& indicators, ContextInterface& context);
 
 } // namespace Kompli
 #endif // KOMPLI_PROCEDURES_SSH_KEY_PERMISSIONS_H

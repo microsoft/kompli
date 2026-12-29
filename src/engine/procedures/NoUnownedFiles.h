@@ -9,5 +9,6 @@
 namespace Kompli
 {
 Result<Status> AuditNoUnownedFiles(IndicatorsTree& indicators, ContextInterface& context);
+Result<Status> AuditLocalUnownedFiles(IndicatorsTree& indicators, ContextInterface& context);
 } // namespace Kompli
 #endif // KOMPLI_PROCEDURES_NO_UNOWNED_FILES_H

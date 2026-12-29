@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "audit": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "DnfSignatureCheck"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "DnfSignatureCheck": {
+              "type": "object",
+              "required": [
+                "setting"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "setting": {
+                  "type": "string",
+                  "description": "Which signature setting to verify in the main and enabled repository configurations",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((gpgcheck|repo_gpgcheck))$|(^(gpgcheck|repo_gpgcheck)$))"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "remediation": {
+      "anyOf": []
+    }
+  }
+}

@@ -91,6 +91,22 @@ protected:
     }
 };
 
+TEST_F(PackageInstalledTest, ReverseDependenciesAreInstalledOnlyAndCacheOnly)
+{
+    EXPECT_CALL(mContext, ExecuteCommand("dnf -C --noplugins repoquery --installed --whatrequires sample-lib"))
+        .WillOnce(Return(Result<std::string>("example-app\n")))
+        .WillOnce(Return(Result<std::string>(" \n")))
+        .WillOnce(Return(Result<std::string>(Error(1))));
+    for (auto expected : {Status::Compliant, Status::NonCompliant, Status::NonCompliant})
+    {
+        const auto result = Kompli::AuditInstalledPackageRequiredBy({"sample-lib"}, mIndicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+    EXPECT_FALSE(Kompli::AuditInstalledPackageRequiredBy({"--help"}, mIndicators, mContext).HasValue());
+    EXPECT_FALSE(Kompli::AuditInstalledPackageRequiredBy({"example extra"}, mIndicators, mContext).HasValue());
+}
+
 TEST_F(PackageInstalledTest, DetectDpkgPackageManager)
 {
     EXPECT_CALL(mContext, ExecuteCommand(HasSubstr(dpkgDetectCommand))).WillRepeatedly(Return(Result<std::string>(dpkgDetectOutput)));

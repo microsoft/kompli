@@ -16,6 +16,10 @@ struct LogFilePermissionsParams
     /// Apply the CIS low-access logfile profile rather than the standard profile.
     /// pattern: ^(true|false)$
     Optional<bool> lowAccess = false;
+
+    /// Audit package-manager and system log classes, including linked files
+    /// pattern: ^4$
+    Optional<std::string> configurationVersion;
 };
 
 Result<Status> AuditLogFilePermissions(const LogFilePermissionsParams& params, IndicatorsTree& indicators, ContextInterface& context);

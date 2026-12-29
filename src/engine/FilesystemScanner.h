@@ -26,6 +26,7 @@ public:
         time_t scan_start_time;
         time_t scan_end_time;
         std::map<std::string, FSEntry> entries; // key = path
+        bool incomplete = false;
     };
 
     // Construct with root directory, cache file, lock file and timeout values (all in seconds):
@@ -36,7 +37,7 @@ public:
         time_t waitTimeoutSeconds);
 
     // Returns shared_ptr view of full filesystem cache (may trigger background scan per timeout rules)
-    Result<std::shared_ptr<const FSCache>> GetFullFilesystem();
+    Result<std::shared_ptr<const FSCache>> GetFullFilesystem(bool requireFresh = false);
 
 private:
     bool LoadCache(); // Attempt to load cache file; ignores stale/invalid formats.

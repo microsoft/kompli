@@ -27,6 +27,40 @@ protected:
     }
 };
 
+TEST_F(EnsureFirewalldActiveZoneTargetsTest, TimestampPolicyChecksEveryZoneAndBothInversionStates)
+{
+    const auto yes = Result<std::string>("yes\n");
+    const auto no = Result<std::string>(Error("no\n", 1));
+    EXPECT_CALL(mockContext, ExecuteCommand("firewall-cmd --get-active-zones"))
+        .WillOnce(Return(Result<std::string>("")))
+        .WillRepeatedly(Return(Result<std::string>("sample\n  interfaces: eth1\nrestricted\nexamined\n")));
+    EXPECT_CALL(mockContext, ExecuteCommand("firewall-cmd --permanent --zone=\"sample\" --get-target"))
+        .WillRepeatedly(Return(Result<std::string>("ACCEPT")));
+    EXPECT_CALL(mockContext, ExecuteCommand("firewall-cmd --permanent --zone=\"restricted\" --get-target"))
+        .WillRepeatedly(Return(Result<std::string>("DROP")));
+    const std::string base = "firewall-cmd --permanent --zone=\"examined\" ";
+    EXPECT_CALL(mockContext, ExecuteCommand(base + "--get-target")).WillRepeatedly(Return(Result<std::string>("default")));
+    EXPECT_CALL(mockContext, ExecuteCommand(base + "--query-icmp-block-inversion"))
+        .WillOnce(Return(no))
+        .WillOnce(Return(no))
+        .WillOnce(Return(yes))
+        .WillOnce(Return(yes))
+        .WillOnce(Return(Result<std::string>(Error("not connected", 1))));
+    EXPECT_CALL(mockContext, ExecuteCommand(base + "--query-icmp-block=timestamp-request"))
+        .WillOnce(Return(yes))
+        .WillOnce(Return(yes))
+        .WillOnce(Return(no))
+        .WillOnce(Return(yes));
+    EXPECT_CALL(mockContext, ExecuteCommand(base + "--query-icmp-block=timestamp-reply")).WillOnce(Return(yes)).WillOnce(Return(no)).WillOnce(Return(no));
+    for (auto expected : {Status::NonCompliant, Status::Compliant, Status::NonCompliant, Status::Compliant, Status::NonCompliant})
+    {
+        const auto result = Kompli::AuditFirewalldTimestampProtection(indicators, mockContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+    EXPECT_FALSE(Kompli::AuditFirewalldTimestampProtection(indicators, mockContext).HasValue());
+}
+
 // ===== firewalld service not active =====
 
 TEST_F(EnsureFirewalldActiveZoneTargetsTest, FirewalldNotActive_CommandFails_ReturnsNonCompliant)

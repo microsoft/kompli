@@ -4,6 +4,7 @@
 #include <FilePermissions.h>
 #include <FileTreeWalk.h>
 #include <ListValidShells.h>
+#include <LocalFilesystem.h>
 #include <Result.h>
 #include <UserDotFilePermissions.h>
 #include <UsersIterator.h>
@@ -11,6 +12,7 @@
 #include <fstream>
 #include <grp.h>
 #include <pwd.h>
+#include <set>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -19,6 +21,89 @@ namespace Kompli
 {
 using std::map;
 using std::string;
+
+Result<Status> AuditLocalUserDotFiles(IndicatorsTree& indicators, ContextInterface& context)
+{
+    const auto shells = ListValidShells(context);
+    if (!shells.HasValue())
+    {
+        return shells.Error();
+    }
+    auto users = UsersRange::Make(context.GetSpecialFilePath("/etc/passwd"), context.GetLogHandle());
+    if (!users.HasValue())
+    {
+        return users.Error();
+    }
+    const auto mounts = ReadMountTypes(context, false);
+    if (!mounts.HasValue())
+    {
+        return mounts.Error();
+    }
+    static const std::set<string> remote{"nfs", "nfs4", "cifs", "smbfs", "smb3", "fuse.sshfs", "afs", "ncpfs", "glusterfs", "ceph"};
+    bool checked = false;
+    for (const auto& user : users.Value())
+    {
+        if (!user.pw_shell || !*user.pw_shell || !shells->count(user.pw_shell) || !user.pw_dir || !*user.pw_dir)
+        {
+            continue;
+        }
+        const string home(user.pw_dir);
+        const auto* type = MountTypeForPath(mounts.Value(), home);
+        if (!type)
+        {
+            return Error("Cannot determine home file system type", ENODATA);
+        }
+        if (remote.count(*type))
+        {
+            continue;
+        }
+        struct stat metadata;
+        if (lstat(home.c_str(), &metadata) != 0)
+        {
+            if (errno == ENOENT)
+            {
+                continue;
+            }
+            return Error("Cannot inspect local home", errno);
+        }
+        if (!S_ISDIR(metadata.st_mode))
+        {
+            continue;
+        }
+        checked = true;
+        const auto group = IsKnownGroup(user.pw_gid);
+        const auto result = CheckSingleFilesystem(home, [&](const string& path, const struct stat& st) -> Result<Status> {
+            if (!S_ISREG(st.st_mode) || st.st_dev != metadata.st_dev)
+            {
+                return Status::Compliant;
+            }
+            const auto name = path.substr(path.rfind('/') + 1);
+            if (name.empty() || name.front() != '.')
+            {
+                return Status::Compliant;
+            }
+            if (!group.HasValue())
+            {
+                return group.Error();
+            }
+            if (name == ".forward" || name == ".rhosts")
+            {
+                return indicators.NonCompliant("Disallowed file in local home: " + path);
+            }
+            const mode_t mask = name == ".netrc" || name == ".bash_history" ? 0177 : 0133;
+            if (!group.Value() || user.pw_uid != st.st_uid || user.pw_gid != st.st_gid || (st.st_mode & mask))
+            {
+                return indicators.NonCompliant("Unexpected ownership or mode for " + path);
+            }
+            return Status::Compliant;
+        });
+        if (!result.HasValue() || result.Value() != Status::Compliant)
+        {
+            return result;
+        }
+    }
+    return indicators.Compliant(checked ? "Local interactive user dot files are restricted" : "No applicable local home");
+}
 
 // NOTE: This procedure enumerates real accounts via UsersRange::Make() (hardcoded /etc/passwd)
 // and resolves groups and home directories through libc (getgrgid) and the live filesystem, with

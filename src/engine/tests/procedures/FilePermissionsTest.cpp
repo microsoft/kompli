@@ -108,6 +108,85 @@ TEST_F(EnsureFilePermissionsTest, DirectoryCollectionChecksRootAndChildren)
     EXPECT_EQ(result.Value(), Status::NonCompliant);
 }
 
+TEST_F(EnsureFilePermissionsTest, PhysicalSelectionDoesNotTraverseLinksOrRemediateFiles)
+{
+    const auto rootLink = mContext.GetTempdirPath() + "/alias";
+    const auto child = testDir + "/child";
+    ASSERT_EQ(0, mkdir(child.c_str(), 0700));
+    ASSERT_EQ(0, symlink(testDir.c_str(), rootLink.c_str()));
+    CreateFileInDir("ignored.data", 1, 1, 0777);
+    ASSERT_EQ(0, symlink("ignored.data", (testDir + "/link.cfg").c_str()));
+    FilePermissionsCollectionParams params;
+    params.configurationVersion = "2";
+    params.directory = testDir;
+    params.filePattern = "*.cfg";
+    params.behavior = Behavior::CheckIfExists;
+    params.mask = 0022;
+    auto check = [&](Status expected) {
+        auto result = AuditFilePermissionsCollection(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    };
+    check(Status::Compliant);
+    CreateFileInDir("child/one.cfg", 0, 0, 0600);
+    check(Status::Compliant);
+    CreateFileInDir("child/two.cfg", 0, 0, 0620);
+    check(Status::NonCompliant);
+    const auto remediation = RemediateFilePermissionsCollection(params, indicators, mContext);
+    ASSERT_FALSE(remediation.HasValue());
+    EXPECT_EQ(ENOTSUP, remediation.Error().code);
+    check(Status::NonCompliant);
+    params.directory = rootLink;
+    check(Status::Compliant);
+    params.directory = child + "/two.cfg";
+    check(Status::Compliant);
+    params.directory = testDir + "/missing";
+    check(Status::Compliant);
+}
+
+TEST_F(EnsureFilePermissionsTest, VersionedDirectoryCheckExaminesOnlyItsRoot)
+{
+    CreateFileInDir("file", 0, 0, 0777);
+    FilePermissionsCollectionParams params;
+    params.configurationVersion = "2";
+    params.directory = testDir;
+    params.filePattern = "*";
+    params.directoriesOnly = true;
+    params.recurse = false;
+    params.mask = 0022;
+    auto check = [&](Status expected) {
+        const auto result = AuditFilePermissionsCollection(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    };
+    check(Status::Compliant);
+    ASSERT_EQ(0, chmod(testDir.c_str(), 0720));
+    check(Status::NonCompliant);
+    params.directory = testDir + "/file";
+    check(Status::NonCompliant);
+    EXPECT_FALSE(RemediateFilePermissionsCollection(params, indicators, mContext).HasValue());
+    params.directory = testDir + "/file/child";
+    EXPECT_FALSE(AuditFilePermissionsCollection(params, indicators, mContext).HasValue());
+}
+
+TEST_F(EnsureFilePermissionsTest, SingleFieldCollectionIgnoresOnlyUnspecifiedFields)
+{
+    CreateFileInDir("sample", 0, 1, 0777);
+    FilePermissionsCollectionParams params;
+    params.configurationVersion = "2";
+    params.directory = testDir;
+    params.filePattern = "sample";
+    params.behavior = Behavior::CheckIfExists;
+    params.owner = {{Pattern::Make("root").Value()}};
+    auto result = AuditFilePermissionsCollection(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::Compliant, result.Value());
+    ASSERT_EQ(0, chown((testDir + "/sample").c_str(), 1, 0));
+    result = AuditFilePermissionsCollection(params, indicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::NonCompliant, result.Value());
+}
+
 TEST_F(EnsureFilePermissionsTest, NumericOwnershipIncludesSymlinksAndDirectories)
 {
     FilePermissionsCollectionParams params;

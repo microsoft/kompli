@@ -103,6 +103,41 @@ Optional<Error> RemoveCreatedConfig(const std::string& path, const struct stat& 
 }
 } // namespace
 
+Result<Status> AuditInstalledKernelModuleUnavailable(const InstalledKernelModuleUnavailableParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    if (!IsValidModuleName(params.moduleName) || (params.moduleType != "fs" && params.moduleType != "net" && params.moduleType != "drivers") ||
+        !IsValidModuleName(params.lookupName) || params.lookupName.front() == '-' || params.lookupName.back() == '-')
+    {
+        return Error("Invalid module identifier or directory", EINVAL);
+    }
+
+    auto directory = params.lookupName;
+    const auto separator = directory.find('-');
+    if (separator != std::string::npos)
+    {
+        directory[separator] = '/';
+    }
+    auto present = HasInstalledModuleDirectory(params.moduleType, directory, context);
+    if (!present.HasValue())
+    {
+        return present.Error();
+    }
+    if (!present.Value())
+    {
+        return indicators.Compliant("No installed module directory for " + params.lookupName);
+    }
+    auto loaded = IsKernelModuleLoaded(params.moduleName, context);
+    if (!loaded.HasValue())
+    {
+        return loaded.Error();
+    }
+    if (loaded.Value())
+    {
+        return indicators.NonCompliant("Module " + params.moduleName + " is loaded");
+    }
+    return IsKernelModuleBlocked(params.moduleName, true, indicators, context, true);
+}
+
 Result<Status> AuditKernelModuleUnavailable(const KernelModuleUnavailableParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {
     auto moduleName = params.moduleName;

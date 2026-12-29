@@ -52,6 +52,73 @@ TEST_F(EvaluatorTest, SceRemediationRemainsUnsupported)
     }
 }
 
+TEST_F(EvaluatorTest, GuardedCollectionMustPassBeforeTheFileWriterRuns)
+{
+    const auto directory = mContext.GetTempdirPath();
+    const auto writer = mContext.MakeTempfile("content");
+    const auto member = directory + "/input.item";
+    std::ofstream(member) << "sample";
+    ASSERT_EQ(0, chmod(member.c_str(), 0666));
+    ASSERT_EQ(0, chmod(writer.c_str(), 0666));
+    const auto body = R"({"allOf":[{"not":{"not":{"FilePermissionsCollection":{"configurationVersion":"2","directory":")" + directory +
+                      R"(","filePattern":"*.item","mask":"0022","behavior":"check_if_exists"}}}},{"FilePermissions":{"path":")" + writer + R"(","mask":"0022"}}]})";
+    auto json = JsonWrapper::FromString(body);
+    ASSERT_TRUE(json.HasValue());
+    for (auto expected : {Status::NonCompliant, Status::Compliant})
+    {
+        Evaluator evaluator("test", json_value_get_object(json->get()), mParameters, mContext);
+        const auto result = evaluator.ExecuteRemediation();
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+        struct stat info;
+        ASSERT_EQ(0, stat(writer.c_str(), &info));
+        EXPECT_EQ(expected == Status::Compliant ? 0644 : 0666, info.st_mode & 0777);
+        ASSERT_EQ(0, stat(member.c_str(), &info));
+        EXPECT_EQ(expected == Status::Compliant ? 0600 : 0666, info.st_mode & 0777);
+        ASSERT_EQ(0, chmod(member.c_str(), 0600));
+    }
+}
+
+TEST_F(EvaluatorTest, UnguardedPhysicalCollectionRefusesRemediationBeforeSiblingWrite)
+{
+    const auto target = mContext.MakeTempfile("no changes");
+    ASSERT_EQ(0, chmod(target.c_str(), 0666));
+    const auto payload = R"({"allOf":[{"FilePermissionsCollection":{"configurationVersion":"2","directory":")" + mContext.GetTempdirPath() +
+                         R"(","filePattern":"*","mask":"0022","behavior":"check_if_exists"}},{"FilePermissions":{"path":")" + target + R"(","mask":"0022"}}]})";
+    auto json = JsonWrapper::FromString(payload);
+    ASSERT_TRUE(json.HasValue());
+    Evaluator evaluator("test", json_value_get_object(json->get()), mParameters, mContext);
+    const auto result = evaluator.ExecuteRemediation();
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_EQ(ENOTSUP, result.Error().code);
+    struct stat info;
+    ASSERT_EQ(0, stat(target.c_str(), &info));
+    EXPECT_EQ(0666, info.st_mode & 0777);
+}
+
+TEST_F(EvaluatorTest, ServiceAlternativeExemptsOnlyAnAbsentTarget)
+{
+    const auto target = mContext.MakeTempfile("");
+    const auto payload =
+        R"({"anyOf":[{"SystemdUnitState":{"unitName":"example.service","execStart":"/opt/correct"}},{"not":{"FileExists":{"filename":")" + target + R"("}}}]})";
+    auto json = JsonWrapper::FromString(payload);
+    ASSERT_TRUE(json.HasValue());
+    EXPECT_CALL(mContext, ExecuteCommand("systemctl show -p ExecStart --value example.service"))
+        .WillOnce(testing::Return(Result<std::string>("{ path=/opt/correct ; }")))
+        .WillRepeatedly(testing::Return(Result<std::string>("{ path=/opt/other ; }")));
+    for (auto expected : {Status::Compliant, Status::NonCompliant, Status::Compliant})
+    {
+        Evaluator evaluator("test", json_value_get_object(json->get()), mParameters, mContext);
+        const auto result = evaluator.ExecuteAudit(mFormatter);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result->status);
+        if (expected == Status::NonCompliant)
+        {
+            ASSERT_EQ(0, unlink(target.c_str()));
+        }
+    }
+}
+
 TEST_F(EvaluatorTest, UserDotFileRemediationIsDisabledWithoutChangingFiles)
 {
     const auto& actions = Evaluator::mProcedureMap.at("UserDotFilePermissions");

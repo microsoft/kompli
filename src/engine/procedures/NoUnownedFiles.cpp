@@ -10,15 +10,58 @@
 #include <Evaluator.h>
 #include <FilesystemScanner.h>
 #include <GroupsIterator.h>
+#include <LocalFilesystem.h>
 #include <NoUnownedFiles.h>
 #include <UsersIterator.h>
 #include <fnmatch.h>
+#include <pwd.h>
 #include <set>
 #include <sys/stat.h>
 
 namespace Kompli
 {
 static constexpr int maxUnowned = 3;
+
+Result<Status> AuditLocalUnownedFiles(IndicatorsTree& indicators, ContextInterface& context)
+{
+    std::set<uid_t> users;
+    std::set<gid_t> groups;
+    std::vector<char> buffer(16384);
+    const auto result = CheckLocalFiles(context, [&](const std::string& path, const struct stat& info) -> Result<Status> {
+        if (users.insert(info.st_uid).second)
+        {
+            struct passwd user;
+            struct passwd* found = nullptr;
+            const auto code = getpwuid_r(info.st_uid, &user, buffer.data(), buffer.size(), &found);
+            if (code != 0)
+            {
+                return Error("Cannot look up file owner", code);
+            }
+            if (!found)
+            {
+                return indicators.NonCompliant("Unknown owner of " + path);
+            }
+        }
+        if (groups.insert(info.st_gid).second)
+        {
+            const auto known = IsKnownGroup(info.st_gid);
+            if (!known.HasValue())
+            {
+                return known.Error();
+            }
+            if (!known.Value())
+            {
+                return indicators.NonCompliant("Unknown group of " + path);
+            }
+        }
+        return Status::Compliant;
+    });
+    if (!result.HasValue() || result.Value() != Status::Compliant)
+    {
+        return result;
+    }
+    return indicators.Compliant("All local files and directories have known owners and groups");
+}
 
 Result<Status> AuditNoUnownedFiles(IndicatorsTree& indicators, ContextInterface& context)
 {

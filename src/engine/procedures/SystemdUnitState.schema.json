@@ -40,6 +40,10 @@
                 "unit": {
                   "type": "string",
                   "description": "value of systemd property Unit, used in systemd.timer, name of unit to run when timer elapses"
+                },
+                "execStart": {
+                  "type": "string",
+                  "description": "Match an effective ExecStart executable path, without returning its arguments"
                 }
               }
             }

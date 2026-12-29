@@ -85,6 +85,10 @@ struct FilePermissionsCollectionParams
 
     /// Behavior when checking file existence
     Optional<Behavior> behavior = Behavior::AtLeastOneExists;
+
+    /// Select audit-only physical file selection or a single directory check
+    /// pattern: ^2$
+    Optional<std::string> configurationVersion;
 };
 
 Result<Status> AuditFilePermissionsCollection(const FilePermissionsCollectionParams& params, IndicatorsTree& indicators, ContextInterface& context);

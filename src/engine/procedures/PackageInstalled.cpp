@@ -5,10 +5,12 @@
 #include <PackageInstalled.h>
 #include <ProcedureMap.h>
 #include <Result.h>
+#include <StringTools.h>
 #include <cstdio>
 #include <fstream>
 #include <functional>
 #include <linux/limits.h>
+#include <regex>
 #include <string>
 #include <unistd.h>
 
@@ -446,6 +448,25 @@ Result<PackageCache> GetInstalledPackages(PackageManagerType packageManager, Con
 
 namespace Kompli
 {
+Result<Status> AuditInstalledPackageRequiredBy(const InstalledPackageRequiredByParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    static const std::regex package("[A-Za-z0-9][A-Za-z0-9+._-]{0,254}");
+    if (!std::regex_match(params.packageName, package))
+    {
+        return Error("Invalid RPM package name", EINVAL);
+    }
+    const auto requiredBy = context.ExecuteCommand("dnf -C --noplugins repoquery --installed --whatrequires " + params.packageName);
+    if (!requiredBy.HasValue())
+    {
+        return indicators.NonCompliant("Cannot query installed dependencies for " + params.packageName);
+    }
+    if (TrimWhiteSpaces(requiredBy.Value()).empty())
+    {
+        return indicators.NonCompliant("No installed package requires " + params.packageName);
+    }
+    return indicators.Compliant("An installed package requires " + params.packageName);
+}
+
 Result<Status> AuditPackageInstalled(const PackageInstalledParams& params, IndicatorsTree& indicators, ContextInterface& context)
 {
     assert(params.packageManager.HasValue());

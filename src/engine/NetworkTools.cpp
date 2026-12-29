@@ -23,6 +23,12 @@ bool OpenPort::IsLocal() const
     return false;
 }
 
+bool ReadSocketColumns(std::istream& row, std::string& protocol, std::string& local)
+{
+    std::string state, recvq, sendq, peer;
+    return static_cast<bool>(row >> protocol >> state >> recvq >> sendq >> local >> peer);
+}
+
 Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context)
 {
     auto result = context.ExecuteCommand("ss -ptuln");
@@ -41,8 +47,8 @@ Result<std::vector<OpenPort>> GetOpenPorts(ContextInterface& context)
             continue; // Skip empty lines and comments
         }
         std::istringstream iss(line);
-        std::string netid, state, recvq, sendq, local, peer, process;
-        if (!(iss >> netid >> state >> recvq >> sendq >> local >> peer >> process))
+        std::string netid, local, process;
+        if (!ReadSocketColumns(iss, netid, local) || !(iss >> process))
         {
             continue; // Skip lines that don't match expected format
         }

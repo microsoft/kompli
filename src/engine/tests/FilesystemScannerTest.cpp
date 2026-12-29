@@ -241,6 +241,44 @@ TEST_F(FilesystemScannerTest, LoadCacheSkipsOverHardTimeout)
     EXPECT_EQ(res2.Error().message, "filesystem cache unavailable; background scan started");
 }
 
+TEST_F(FilesystemScannerTest, FreshOnlyDoesNotServeAnEmptyCache)
+{
+    const auto now = ::time(nullptr);
+    std::ofstream(cachePath) << "# FilesystemScanCache-V1 " << now << " " << now << "\n";
+    FilesystemScanner scanner(rootDir, cachePath, lockPath, 5, 60, 0);
+    EXPECT_FALSE(scanner.GetFullFilesystem(true).HasValue());
+    for (int attempt = 0; attempt < 50; ++attempt)
+    {
+        ::usleep(50000);
+        if (scanner.GetFullFilesystem(true).HasValue())
+        {
+            return;
+        }
+    }
+    FAIL() << "An empty snapshot was not replaced";
+}
+
+TEST_F(FilesystemScannerTest, FreshOnlyRejectsSoftExpiryAndRefreshesInsteadOfPassing)
+{
+    const auto now = ::time(nullptr);
+    std::ofstream(cachePath) << "# FilesystemScanCache-V1 " << now - 20 << " " << now - 10 << "\n" << rootDir << "/stale entry 1 1 33188 1 0 0 1 1 1\n";
+    FilesystemScanner scanner(rootDir, cachePath, lockPath, 5, 60, 2);
+    const auto stale = scanner.GetFullFilesystem(true);
+    ASSERT_FALSE(stale.HasValue());
+    EXPECT_EQ(EAGAIN, stale.Error().code);
+    for (int attempt = 0; attempt < 50; ++attempt)
+    {
+        ::usleep(50000);
+        auto refreshed = scanner.GetFullFilesystem(true);
+        if (refreshed.HasValue())
+        {
+            EXPECT_GE(refreshed.Value()->scan_end_time, now);
+            return;
+        }
+    }
+    FAIL() << "The refreshed snapshot remained unavailable";
+}
+
 TEST_F(FilesystemScannerTest, LegacyCacheFormatStillLoads)
 {
     // Manually create a legacy-format cache file (same format as current) with a couple entries

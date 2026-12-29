@@ -469,6 +469,36 @@ command failures and unreadable configuration sources remain explicit errors.
 
 Reported objects (`MmiGet`). Triggers execution of the audit procedure. Returns a string that begins with `PASS` on success or contains a descriptive log on failure.
 
+### Read-only Linux checks
+
+The engine selects an audit from the procedure name and its string arguments.
+Omitting an optional version retains the earlier behavior. These checks do not
+run benchmark scripts or enable new remediation handlers.
+
+| Procedure or option | Evidence used |
+| --- | --- |
+| `AuditdRules` with `configurationVersion: "5"` | Each applicable syscall or watch needs a complete match in the persistent or running rules. Options from different candidates cannot satisfy one match. |
+| `AuditdConfigState`, `InstalledKernelModuleUnavailable`, `MountPointExists.requirePersistent` | Persistent and live audit state, installed module trees and runtime configuration, or an exact mount and its backing type. |
+| `FilePermissionsCollection` with `configurationVersion: "2"` | Physical regular files matching the basename glob, or just the specified directory. `FileExists.fileType` can distinguish a regular file from a link. |
+| `SystemdUnitState.execStart`, `AuthselectProfile`, `RootLoginPath`, `RootLoginUmask` | Effective service executable, selected authentication profile and consistency, and noninteractive login settings. |
+| `ShellInitUmask`, `ShellTimeoutPolicy` | Every shell mask assignment, or the last numeric timeout and both required attributes in each applicable file. |
+| `SshHostPrivateKeyPermissions`, `LogFilePermissions` with `configurationVersion: "4"` | Effective host key paths and permissions, or file-class-specific log access including linked files. |
+| `SshBannerPermissions` | Checks the effective banner target's numeric owner, group, local root mappings and mode without reading its contents. An unset or missing banner is not a file-access failure; a failed or empty daemon query is. Banner presence is a separate policy. |
+| `LocalWorldWritableFiles`, `LocalUnownedFiles`, `LocalUserDotFiles` | Mount-aware file checks and local interactive homes. A stale or incomplete snapshot is not evidence of compliance. |
+| `DnfSignatureCheck`, `InstalledPackageRequiredBy`, `FirewalldTimestampProtection` | Main and enabled repository settings, cache-only reverse dependencies, and permanent policy in each active zone. |
+| `MtaLocalOnly` with `configurationVersion: "4"` | Mail listeners, including sockets without process information, and every effective binding of the first available mail agent (Postfix, Exim, Sendmail). Without a version the audit checks only listening ports. |
+| `RsyslogConfig`, `AideReportDestination`, `AideSchedule` | Ordered configuration files and includes, effective report schemes, and scheduled commands rather than timer names. |
+
+`AuditdConfigState.mode` accepts `continue_on_error`, `lock_at_boot`,
+`compiled_rules_current` and `allow_task_auditing`. The first two inspect
+persistent directives. The third checks for drift without loading rules.
+The fourth checks for task suppression on disk and in the running policy.
+
+`CommandOutputMatch` restricts status probes to exact commands. The opt-in
+`noneMatches` check requires a successful boot-entry query. `ProcessDomainReport`
+reports an observation, not a policy failure. Command tracing records output
+length rather than the contents of host configuration or process listings.
+
 ## 5.3. kompli CLI Mode
 
 The kompli CLI (`src/kompli/`) is a standalone CLI

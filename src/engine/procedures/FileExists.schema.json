@@ -20,6 +20,10 @@
                 "filename": {
                   "type": "string",
                   "description": "Path to the file to check for existence"
+                },
+                "fileType": {
+                  "type": "string",
+                  "description": "Optionally restrict the check to regular files"
                 }
               }
             }

@@ -9,5 +9,6 @@
 namespace Kompli
 {
 Result<Status> AuditFirewalldZoneTargets(IndicatorsTree& indicators, ContextInterface& context);
+Result<Status> AuditFirewalldTimestampProtection(IndicatorsTree& indicators, ContextInterface& context);
 } // namespace Kompli
 #endif // KOMPLI_PROCEDURES_FIREWALLD_ZONE_TARGETS_H

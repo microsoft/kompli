@@ -40,6 +40,84 @@ TEST_F(ExecuteCommandGrepTest, AuditInvalidCommand)
     ASSERT_EQ(result.Error().message, "Command invalid command is not allowed");
 }
 
+TEST_F(ExecuteCommandGrepTest, AccountStatusUsesOnlyTheExactProbe)
+{
+    CommandOutputMatchParams params;
+    params.command = "passwd -S root";
+    params.pattern = R"(^root\s+(L|LK|PS|P)(\s|$))";
+    for (const std::string status : {"L", "LK", "PS", "P", "NP", "Locked", "unknown"})
+    {
+        EXPECT_CALL(mContext, ExecuteCommand("passwd -S root")).WillOnce(Return(Result<std::string>("root " + status + " 10/12/2025\n")));
+        const auto result = AuditCommandOutputMatch(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(status == "NP" || status == "Locked" || status == "unknown" ? Status::NonCompliant : Status::Compliant, result.Value());
+    }
+    EXPECT_CALL(mContext, ExecuteCommand(testing::_)).Times(0);
+    params.awk = "ignored";
+    EXPECT_FALSE(AuditCommandOutputMatch(params, indicators, mContext).HasValue());
+    params.command = "passwd -S other";
+    EXPECT_FALSE(AuditCommandOutputMatch(params, indicators, mContext).HasValue());
+}
+
+TEST_F(ExecuteCommandGrepTest, AbsenceRequiresSuccessfulInspectionOfEveryBootEntry)
+{
+    CommandOutputMatchParams params;
+    params.command = "grubby --info=ALL";
+    params.noneMatches = true;
+    params.pattern = "^args=.*test.flag";
+    EXPECT_CALL(mContext, ExecuteCommand("grubby --info=ALL"))
+        .WillOnce(Return(Result<std::string>("args=quiet\nother=test.flag\n")))
+        .WillOnce(Return(Result<std::string>("args=quiet\nargs=debug test.flag=1\n")))
+        .WillOnce(Return(Result<std::string>(Error(127))));
+    for (auto expected : {Status::Compliant, Status::NonCompliant, Status::NonCompliant})
+    {
+        auto result = AuditCommandOutputMatch(params, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(expected, result.Value());
+    }
+    params.command = "grubby --info=0";
+    EXPECT_FALSE(AuditCommandOutputMatch(params, indicators, mContext).HasValue());
+}
+
+TEST_F(ExecuteCommandGrepTest, StatusQueriesRejectVariantsAndMissingEvidence)
+{
+    for (const std::string command : {"firewall-cmd --get-log-denied", "update-crypto-policies --show"})
+    {
+        CommandOutputMatchParams params;
+        params.command = command;
+        params.pattern = "^example$";
+        EXPECT_CALL(mContext, ExecuteCommand(command))
+            .WillOnce(Return(Result<std::string>("example\n")))
+            .WillOnce(Return(Result<std::string>("other\n")))
+            .WillOnce(Return(Result<std::string>(Error(127))));
+        for (auto expected : {Status::Compliant, Status::NonCompliant, Status::NonCompliant})
+        {
+            const auto result = AuditCommandOutputMatch(params, indicators, mContext);
+            ASSERT_TRUE(result.HasValue());
+            EXPECT_EQ(expected, result.Value());
+        }
+        params.command += " --extra";
+        EXPECT_FALSE(AuditCommandOutputMatch(params, indicators, mContext).HasValue());
+    }
+}
+
+TEST_F(ExecuteCommandGrepTest, ProcessDomainObservationsIgnoreCommandTextAndNeverExposeIt)
+{
+    EXPECT_CALL(mContext, ExecuteCommand("ps -eZ"))
+        .WillOnce(Return(Result<std::string>("system_u:role:example_t:s0 12 private-command\n")))
+        .WillOnce(Return(Result<std::string>("system_u:role:not_example_t:s0 14 example_t\n")))
+        .WillOnce(Return(Result<std::string>(Error(127))));
+    for (const auto* expected : {"Warning: 1", "0 processes", "Warning: process"})
+    {
+        const auto result = Kompli::AuditProcessDomainReport({"example_t"}, indicators, mContext);
+        ASSERT_TRUE(result.HasValue());
+        EXPECT_EQ(Status::Compliant, result.Value());
+        const auto& message = indicators.Back().indicators.back().message;
+        EXPECT_EQ(0U, message.find(expected));
+        EXPECT_EQ(std::string::npos, message.find("private-command"));
+    }
+}
+
 TEST_F(ExecuteCommandGrepTest, AuditCommandFails)
 {
     EXPECT_CALL(mContext, ExecuteCommand(::testing::HasSubstr("iptables -L -n"))).WillOnce(Return(Result<std::string>(Error("Command execution failed", -1))));

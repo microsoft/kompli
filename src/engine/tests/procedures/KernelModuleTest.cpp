@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 #include "CommonUtils.h"
+#include "DirTools.h"
 #include "Evaluator.h"
 #include "MockContext.h"
 
@@ -138,6 +139,55 @@ TEST_F(EnsureKernelModuleTest, FailedLsmodExecution)
     auto result = AuditKernelModuleUnavailable(params, indicators, mContext);
     ASSERT_FALSE(result.HasValue());
     ASSERT_EQ(result.Error().message, "Failed to read /proc/modules");
+}
+
+TEST_F(EnsureKernelModuleTest, InstalledModuleChecksTheSelectedClassAcrossKernelTrees)
+{
+    const auto vendor = mContext.GetTempdirPath() + "/vendor";
+    const auto directory = vendor + "/older/updates/net/example/bus";
+    mContext.SetSpecialFilePath("/lib/modules", mContext.GetTempdirPath() + "/empty");
+    mContext.SetSpecialFilePath("/usr/lib/modules", vendor);
+    ASSERT_TRUE(Kompli::MkdirRecursive(directory));
+    Kompli::InstalledKernelModuleUnavailableParams params{"example-bus", "net", "demo_bus"};
+    EXPECT_CALL(mContext, GetFileContents(procModulesPath)).Times(0);
+    EXPECT_CALL(mContext, ExecuteCommand(::testing::_)).Times(0);
+    auto status = Kompli::AuditInstalledKernelModuleUnavailable(params, indicators, mContext);
+    ASSERT_TRUE(status.HasValue());
+    EXPECT_EQ(Status::Compliant, status.Value());
+    ASSERT_TRUE(std::ofstream(directory + "/device.ko").good());
+    params.moduleType = "fs";
+    status = Kompli::AuditInstalledKernelModuleUnavailable(params, indicators, mContext);
+    ASSERT_TRUE(status.HasValue());
+    EXPECT_EQ(Status::Compliant, status.Value());
+    params.moduleType = "net";
+    EXPECT_CALL(mContext, GetFileContents(procModulesPath))
+        .WillOnce(::testing::Return(Result<std::string>("demo_bus 14 0\n")))
+        .WillRepeatedly(::testing::Return(Result<std::string>("demo_bus_extra 14 0\n")));
+    EXPECT_CALL(mContext, ExecuteCommand("modprobe --showconfig"))
+        .WillOnce(::testing::Return(Result<std::string>("black"
+                                                        "list demo_bus\n")))
+        .WillOnce(::testing::Return(Result<std::string>("install demo-bus /bin/true\n")))
+        .WillOnce(::testing::Return(Result<std::string>("black"
+                                                        "list demo_bus\ninstall demo-bus /bin/trueish\n")))
+        .WillOnce(::testing::Return(Result<std::string>("black"
+                                                        "list demo_bus\ninstall demo-bus /usr/bin/false\n")));
+    for (const auto expected : {Status::NonCompliant, Status::NonCompliant, Status::NonCompliant, Status::NonCompliant, Status::Compliant})
+    {
+        status = Kompli::AuditInstalledKernelModuleUnavailable(params, indicators, mContext);
+        ASSERT_TRUE(status.HasValue());
+        EXPECT_EQ(expected, status.Value());
+    }
+}
+
+TEST_F(EnsureKernelModuleTest, RejectsNonComponentModuleInputs)
+{
+    Kompli::InstalledKernelModuleUnavailableParams params{"../test", "drivers", "test"};
+    const auto status = Kompli::AuditInstalledKernelModuleUnavailable(params, indicators, mContext);
+    ASSERT_FALSE(status.HasValue());
+    EXPECT_EQ(EINVAL, status.Error().code);
+    params.lookupName = "example";
+    params.moduleType = "unknown";
+    EXPECT_FALSE(Kompli::AuditInstalledKernelModuleUnavailable(params, indicators, mContext).HasValue());
 }
 
 TEST_F(EnsureKernelModuleTest, FailedModprobeExecution)

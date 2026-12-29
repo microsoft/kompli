@@ -6,14 +6,17 @@
 #include <Evaluator.h>
 #include <PasswordEntriesIterator.h>
 #include <ScopeGuard.h>
+#include <ShellTimeout.h>
 #include <StringTools.h>
 #include <array>
 #include <dirent.h>
 #include <fstream>
+#include <glob.h>
 #include <iterator>
 #include <pwd.h>
 #include <regex>
 #include <shadow.h>
+#include <sstream>
 #include <sys/stat.h>
 #include <vector>
 
@@ -256,6 +259,92 @@ Result<Optional<TimeoutAssignment>> FindTimeoutAssignment(const vector<string>& 
     return found;
 }
 } // anonymous namespace
+
+Result<Status> AuditShellTimeoutPolicy(const ShellTimeoutPolicyParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    if (params.maximumSeconds <= 0)
+    {
+        return Error("Expected a positive shell timeout limit", EINVAL);
+    }
+    vector<string> paths{context.GetSpecialFilePath("/etc/profile")};
+    for (const auto& pattern : {context.GetSpecialFilePath("/etc/") + "/*bashrc", context.GetSpecialFilePath("/etc/profile.d/") + "/*.sh",
+             context.GetSpecialFilePath("/usr/etc/profile.d/") + "/*.sh"})
+    {
+        glob_t matches{};
+        ScopeGuard guard([&matches]() { globfree(&matches); });
+        const auto status = glob(pattern.c_str(), GLOB_ERR, nullptr, &matches);
+        if (status == GLOB_NOMATCH || (status == GLOB_ABORTED && errno == ENOENT))
+        {
+            continue;
+        }
+        if (status != 0)
+        {
+            return Error("Cannot enumerate shell initialization files", errno);
+        }
+        for (size_t i = 0; i < matches.gl_pathc; ++i)
+        {
+            paths.emplace_back(matches.gl_pathv[i]);
+        }
+    }
+    for (const auto* directory : {"/etc/profile.d/", "/usr/etc/profile.d/"})
+    {
+        paths.push_back(context.GetSpecialFilePath(directory) + "/sh.local");
+    }
+    static const std::regex assignment(R"(\bTMOUT=([0-9]+)\b)");
+    static const std::regex readOnly(R"(\breadonly\s+TMOUT\b)");
+    static const std::regex exported(R"(\bexport\s+([^;]*\s+)?TMOUT\b)");
+    static const std::regex both(R"(^\s*typeset\s+-xr\s+TMOUT=[0-9]+\b)");
+    bool found = false;
+    for (const auto& path : paths)
+    {
+        struct stat metadata;
+        if (stat(path.c_str(), &metadata) != 0)
+        {
+            if (errno == ENOENT)
+            {
+                continue;
+            }
+            return Error("Cannot inspect shell initialization file " + path, errno);
+        }
+        if (!S_ISREG(metadata.st_mode))
+        {
+            continue;
+        }
+        const auto file = ReadFile(path);
+        if (!file.HasValue())
+        {
+            return file.Error();
+        }
+        std::istringstream lines(file.Value());
+        string line;
+        string last;
+        bool immutable = false;
+        bool inherited = false;
+        while (std::getline(lines, line))
+        {
+            line = StripComment(line);
+            for (std::sregex_iterator it(line.begin(), line.end(), assignment), end; it != end; ++it)
+            {
+                last = (*it)[1];
+            }
+            const bool declared = std::regex_search(line, both);
+            immutable = immutable || declared || std::regex_search(line, readOnly);
+            inherited = inherited || declared || std::regex_search(line, exported);
+        }
+        if (last.empty())
+        {
+            continue;
+        }
+        found = true;
+        const auto seconds = TryStringToInt(last);
+        if (!seconds.HasValue() || seconds.Value() < 1 || seconds.Value() > params.maximumSeconds || !immutable || !inherited)
+        {
+            return indicators.NonCompliant("Shell timeout exceeds the policy or lacks export or readonly in " + path);
+        }
+    }
+    return found ? indicators.Compliant("All configured shell timeouts meet the limit and attributes") :
+                   indicators.NonCompliant("No numeric shell timeout assignment");
+}
 
 Result<Status> AuditShellTimeout(IndicatorsTree& indicators, ContextInterface& context)
 {

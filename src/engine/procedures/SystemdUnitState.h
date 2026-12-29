@@ -28,6 +28,9 @@ struct SystemdUnitStateParams
 
     /// value of systemd property Unit, used in systemd.timer, name of unit to run when timer elapses
     Optional<Pattern> unit;
+
+    /// Match an effective ExecStart executable path, without returning its arguments
+    Optional<Pattern> execStart;
 };
 
 Result<Status> AuditSystemdUnitState(const SystemdUnitStateParams& params, IndicatorsTree& indicators, ContextInterface& context);
