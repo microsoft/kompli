@@ -29,7 +29,7 @@ protected:
     {
         if (nullptr != other.mValue)
         {
-            mValue = ::new (static_cast<void*>(mBuffer)) T(*other.mValue);
+            mValue = ::new (static_cast<void*>(mBuffer)) T(static_cast<const T&>(*other.mValue));
         }
     }
     Storage& operator=(const Storage&) = delete;
@@ -123,7 +123,7 @@ public:
             return default_value;
         }
 
-        return *this->mValue;
+        return static_cast<const T&>(*this->mValue);
     }
 
     T ValueOr(T default_value) && noexcept

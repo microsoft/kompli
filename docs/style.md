@@ -206,6 +206,7 @@ Apart from that there are style rules that can't be expressed in clang-format bu
 - `Optional<T>` (`src/engine/Optional.h`) represents an optional value:
   - its payload type must have a nonthrowing move constructor and destructor,
     so its own move and reset operations are unconditionally `noexcept`;
+  - wrapper copies and lvalue `ValueOr()` copy the payload through a `const T&`;
   - copy assignment constructs a replacement before committing it, preserving
     the destination if payload copying throws;
   - check `HasValue()` or use contextual boolean conversion before access;

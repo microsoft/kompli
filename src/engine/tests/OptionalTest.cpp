@@ -62,6 +62,23 @@ struct ThrowingCopy
     ThrowingCopy& operator=(ThrowingCopy&&) = delete;
 };
 
+struct ThrowingMutableCopy
+{
+    explicit ThrowingMutableCopy(int value) noexcept
+        : value(value)
+    {
+    }
+
+    ThrowingMutableCopy(const ThrowingMutableCopy&) noexcept = default;
+    ThrowingMutableCopy(ThrowingMutableCopy&)
+    {
+        throw std::runtime_error("mutable copy");
+    }
+    ThrowingMutableCopy(ThrowingMutableCopy&&) noexcept = default;
+
+    int value;
+};
+
 static_assert(std::is_copy_constructible<Optional<int>>::value, "copyable Optional must be copy constructible");
 static_assert(std::is_copy_assignable<Optional<int>>::value, "copyable Optional must be copy assignable");
 static_assert(!std::is_copy_constructible<Optional<std::unique_ptr<int>>>::value, "move-only Optional must not be copy constructible");
@@ -127,6 +144,17 @@ TEST_F(OptionalTest, CopyAssignment)
     ASSERT_EQ(opt2.Value(), 42);
 }
 
+TEST_F(OptionalTest, CopyConstructionAndAssignmentUseConstPayload)
+{
+    const Optional<ThrowingMutableCopy> source(ThrowingMutableCopy(42));
+    Optional<ThrowingMutableCopy> copy(source);
+    EXPECT_EQ(42, copy.Value().value);
+
+    Optional<ThrowingMutableCopy> destination(ThrowingMutableCopy(7));
+    destination = source;
+    EXPECT_EQ(42, destination.Value().value);
+}
+
 TEST_F(OptionalTest, CopyAssignmentFromEmptyLvalueDestroysEngagedPayload)
 {
     Optional<std::shared_ptr<int>> source;
@@ -186,6 +214,13 @@ TEST_F(OptionalTest, ValueOr)
     ASSERT_EQ(opt.ValueOr(42), 42);
     opt = 43;
     ASSERT_EQ(opt.ValueOr(42), 43);
+}
+
+TEST_F(OptionalTest, ConstValueOrUsesNonthrowingConstCopy)
+{
+    const Optional<ThrowingMutableCopy> present(ThrowingMutableCopy(43));
+    static_assert(noexcept(present.ValueOr(ThrowingMutableCopy(42))), "const payload copying is nonthrowing");
+    EXPECT_EQ(43, present.ValueOr(ThrowingMutableCopy(42)).value);
 }
 
 TEST_F(OptionalTest, RvalueValueOrMovesEngagedMoveOnlyValue)

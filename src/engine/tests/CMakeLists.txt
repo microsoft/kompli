@@ -69,6 +69,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${result_rejects_const_rvalue_arrow_access_source}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Optional.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/../Result.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../TypeTraits.h"
 )
 
 # The diagnostic argument accepts literal alternatives separated by |.
