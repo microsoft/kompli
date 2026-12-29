@@ -72,12 +72,12 @@ Optional<Error> Engine::LoadDistributionInfo()
     if (0 == stat(DistributionInfo::cDefaultOverrideFilePath, &st))
     {
         // Override file exists, use it as distribution info source
-        OsConfigLogDebug(Log(), "ComplianceEngineValidatePayload: Using %s for distribution info", DistributionInfo::cDefaultOverrideFilePath);
+        OsConfigLogDebug(Log(), "Engine::LoadDistributionInfo: Using %s for distribution info", DistributionInfo::cDefaultOverrideFilePath);
         auto overrideInfo = DistributionInfo::ParseOverrideFile(DistributionInfo::cDefaultOverrideFilePath);
         mDistributionInfo = std::move(overrideInfo);
         if (!mDistributionInfo.HasValue())
         {
-            OsConfigLogError(Log(), "ComplianceEngineValidatePayload failed to parse %s: %s", DistributionInfo::cDefaultOverrideFilePath,
+            OsConfigLogError(Log(), "Engine::LoadDistributionInfo failed to parse %s: %s", DistributionInfo::cDefaultOverrideFilePath,
                 mDistributionInfo.Error().message.c_str());
             return mDistributionInfo.Error();
         }
@@ -85,12 +85,12 @@ Optional<Error> Engine::LoadDistributionInfo()
     else if (ENOENT == errno)
     {
         // Override file does not exist, use /etc/os-release
-        OsConfigLogDebug(Log(), "ComplianceEngineValidatePayload: Using %s for distribution info", DistributionInfo::cDefaultEtcOsReleasePath);
+        OsConfigLogDebug(Log(), "Engine::LoadDistributionInfo: Using %s for distribution info", DistributionInfo::cDefaultEtcOsReleasePath);
         auto osReleaseInfo = DistributionInfo::ParseEtcOsRelease(DistributionInfo::cDefaultEtcOsReleasePath);
         mDistributionInfo = std::move(osReleaseInfo);
         if (!mDistributionInfo.HasValue())
         {
-            OsConfigLogError(Log(), "ComplianceEngineValidatePayload failed to parse %s: %s", DistributionInfo::cDefaultEtcOsReleasePath,
+            OsConfigLogError(Log(), "Engine::LoadDistributionInfo failed to parse %s: %s", DistributionInfo::cDefaultEtcOsReleasePath,
                 mDistributionInfo.Error().message.c_str());
             return mDistributionInfo.Error();
         }
@@ -98,7 +98,7 @@ Optional<Error> Engine::LoadDistributionInfo()
     else
     {
         int status = errno;
-        OsConfigLogError(Log(), "ComplianceEngineValidatePayload failed to access %s: %s", DistributionInfo::cDefaultOverrideFilePath, strerror(status));
+        OsConfigLogError(Log(), "Engine::LoadDistributionInfo failed to access %s: %s", DistributionInfo::cDefaultOverrideFilePath, strerror(status));
         mDistributionInfo = Error("Failed to access override file", status);
         return mDistributionInfo.Error();
     }
@@ -297,21 +297,30 @@ Result<Status> Engine::ExecuteRemediation(const std::string& ruleName, const std
         return Error("Out-of-order operation: procedure must be set first", EINVAL);
     }
     auto& procedure = it->second;
-    auto remediation = procedure.Remediation();
-    if (nullptr == remediation)
-    {
-        OsConfigLogInfo(Log(), "No 'remediate' object found, falling back to 'audit' object for remediation");
-        remediation = procedure.Audit();
-    }
-    if (nullptr == remediation)
-    {
-        return Error("Failed to get 'remediate' or 'audit' object");
-    }
-
     auto error = procedure.UpdateUserParameters(payload);
     if (error)
     {
         return error.Value();
+    }
+
+    auto remediation = procedure.Remediation();
+    if (nullptr == remediation)
+    {
+        // A rule without a 'remediate' object is audit-only. Evaluating its audit
+        // tree in remediation mode would run every handler it references.
+        OsConfigLogInfo(Log(), "No 'remediate' object found, rule '%s' is audit-only", ruleName.c_str());
+        if (nullptr == procedure.Audit())
+        {
+            return Error("Failed to get 'remediate' or 'audit' object");
+        }
+        Evaluator evaluator(ruleName, procedure.Audit(), procedure.Parameters(), *mContext);
+        Result<AuditResult> audit = RunWithTelemetry(TelemetryEvent(TelemetryEventType::Remediation, ruleName), mContext->GetTelemetry(), Log(),
+            [&]() { return evaluator.ExecuteAudit(*mFormatter); });
+        if (!audit.HasValue())
+        {
+            return audit.Error();
+        }
+        return audit->status;
     }
 
     Evaluator evaluator(ruleName, remediation, procedure.Parameters(), *mContext);

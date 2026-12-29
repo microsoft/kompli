@@ -1,5 +1,5 @@
 # TODO: Add mcr.io retagged images
-FROM registry.access.redhat.com/ubi8/ubi@sha256:feee2655217a224861662f6de35e11e6c0925e6afa603d490895b5a4e2a9bc10
+FROM registry.access.redhat.com/ubi8/ubi@sha256:18296ca0cb3ce9fc52948d882914b0023bc932f5d723d09bec57cee22fbddb18
 
 RUN yum install -y --disableplugin=subscription-manager \
     autoconf \

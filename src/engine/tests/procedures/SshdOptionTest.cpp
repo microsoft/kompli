@@ -22,11 +22,11 @@ using Kompli::SshdOptionParams;
 using Kompli::Status;
 using ::testing::Return;
 
-static const char sshdInitialCommand[] = "sshd -T 2>&1";
+static const char sshdInitialCommand[] = "/usr/sbin/sshd -T 2>&1";
 static const char hostnameCommand[] = "hostname";
 static const char hostAddressCommand[] = "hostname -I | cut -d ' ' -f1";
-static const char sshdSimpleCommand[] = "sshd -T";
-static const char sshdComplexCommand[] = "sshd -T -C user=root -C host=testhost -C addr=1.2.3.4";
+static const char sshdSimpleCommand[] = "/usr/sbin/sshd -T";
+static const char sshdComplexCommand[] = "/usr/sbin/sshd -T -C user=root -C host=testhost -C addr=1.2.3.4";
 static const char sshdSpecialOptionsOutput[] =
     "port 22\n"
     "maxstartups 10:30:60\n"
@@ -105,6 +105,37 @@ TEST_F(EnsureSshdOptionTest, SimpleConfigOptionExists)
     ASSERT_TRUE(mFormatter.Format(mIndicators).Value().find("Option 'permitrootlogin' has a compliant value 'no'") != std::string::npos);
 }
 
+TEST_F(EnsureSshdOptionTest, MissingRuntimeDirectoryIsNonCompliant)
+{
+    EXPECT_CALL(mContext, ExecuteCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteCommand(sshdSimpleCommand))
+        .WillOnce(Return(Result<std::string>(Error("Missing privilege separation directory: /run/sshd\r\n", 255))));
+    SshdOptionParams params;
+    params.option = {{"permitrootlogin"}};
+    params.value = "no";
+
+    auto result = AuditSshdOption(params, mIndicators, mContext);
+    ASSERT_TRUE(result.HasValue());
+    EXPECT_EQ(Status::NonCompliant, result.Value());
+    const auto report = mFormatter.Format(mIndicators).Value();
+    EXPECT_NE(std::string::npos, report.find("could not be evaluated because /run/sshd is missing"));
+    EXPECT_NE(std::string::npos, report.find("rescan"));
+}
+
+TEST_F(EnsureSshdOptionTest, AdditionalSshdDiagnosticRemainsAnError)
+{
+    EXPECT_CALL(mContext, ExecuteCommand(sshdInitialCommand))
+        .WillOnce(Return(Result<std::string>(Error("Bad configuration option\nMissing privilege separation directory: /run/sshd\n", 255))));
+    SshdOptionParams params;
+    params.option = {{"permitrootlogin"}};
+    params.value = "no";
+
+    auto result = AuditSshdOption(params, mIndicators, mContext);
+    ASSERT_FALSE(result.HasValue());
+    EXPECT_NE(std::string::npos, result.Error().message.find("Bad configuration option"));
+    EXPECT_EQ(255, result.Error().code);
+}
+
 TEST_F(EnsureSshdOptionTest, SimpleConfigOptionMismatch)
 {
     EXPECT_CALL(mContext, ExecuteCommand(sshdInitialCommand)).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
@@ -150,7 +181,7 @@ TEST_F(EnsureSshdOptionTest, CommandFailure)
     auto result = AuditSshdOption(params, mIndicators, mContext);
     ASSERT_FALSE(result.HasValue());
     ASSERT_TRUE(result.Error().message.find("Failed to get sshd options:") != std::string::npos);
-    ASSERT_TRUE(result.Error().message.find("Failed to execute sshd -T") != std::string::npos);
+    ASSERT_TRUE(result.Error().message.find("Failed to execute /usr/sbin/sshd -T") != std::string::npos);
 }
 
 TEST_F(EnsureSshdOptionTest, WithMatchGroupConfig)
@@ -832,9 +863,9 @@ static const char sshdConfigWithMatches[] =
     "Match Group admins\n"
     "Match Address 10.0.0.5/24\n"; // address truncated to 10.0.0.5
 
-static const char sshdMatchUserAliceCommand[] = "sshd -T -C user=alice";
-static const char sshdMatchGroupAdminsCommand[] = "sshd -T -C group=admins";
-static const char sshdMatchAddress10005Command[] = "sshd -T -C address=10.0.0.5";
+static const char sshdMatchUserAliceCommand[] = "/usr/sbin/sshd -T -C user=alice";
+static const char sshdMatchGroupAdminsCommand[] = "/usr/sbin/sshd -T -C group=admins";
+static const char sshdMatchAddress10005Command[] = "/usr/sbin/sshd -T -C address=10.0.0.5";
 
 static const char sshdMatchOutputPermitRootLoginNo[] =
     "permitrootlogin no\n"
@@ -1037,9 +1068,11 @@ static const char sshdConfigWithAadMatchUser[] =
     "Port 22\n"
     "Match User *@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?    # Added by aadsshlogin installer\n";
 
-static const char sshdMatchUserAadFirstPatternCommand[] = "sshd -T -C user=*@*";
-static const char sshdMatchUserAadSecondPatternCommand[] = "sshd -T -C user=\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
-static const char sshdMatchUserAadBrokenCommand[] = "sshd -T -C user=*@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
+static const char sshdMatchUserAadFirstPatternCommand[] = "/usr/sbin/sshd -T -C user=*@*";
+static const char sshdMatchUserAadSecondPatternCommand[] =
+    "/usr/sbin/sshd -T -C user=\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
+static const char sshdMatchUserAadBrokenCommand[] =
+    "/usr/sbin/sshd -T -C user=*@*,\?\?\?\?\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?-\?\?\?\?\?\?\?\?\?\?\?\?";
 
 TEST_F(EnsureSshdOptionTest, Match_UserPatternListWithComma_SplitsIntoOneContextPerPattern)
 {
@@ -1082,10 +1115,10 @@ TEST_F(EnsureSshdOptionTest, ReadExtraConfigs_AppendsExtraOptionsToSshdCommand)
         .WillOnce(Return(Result<std::string>("-Y")));
 
     // Initial probe command with 2>&1 (to detect match group logic) should include aggregated extra config flags
-    EXPECT_CALL(mContext, ExecuteCommand("sshd -T -oX -Y 2>&1")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteCommand("/usr/sbin/sshd -T -oX -Y 2>&1")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     // Final command (without 2>&1) to collect options also includes flags
-    EXPECT_CALL(mContext, ExecuteCommand("sshd -T -oX -Y")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
+    EXPECT_CALL(mContext, ExecuteCommand("/usr/sbin/sshd -T -oX -Y")).WillOnce(Return(Result<std::string>(sshdWithoutMatchGroupOutput)));
 
     SshdOptionParams params;
     params.option = {{"permitrootlogin"}};

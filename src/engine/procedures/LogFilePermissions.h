@@ -12,6 +12,10 @@ struct LogFilePermissionsParams
 {
     /// Path to log directory to check, default /var/log
     Optional<std::string> path = std::string("/var/log");
+
+    /// Apply the CIS low-access logfile profile rather than the standard profile.
+    /// pattern: ^(true|false)$
+    Optional<bool> lowAccess = false;
 };
 
 Result<Status> AuditLogFilePermissions(const LogFilePermissionsParams& params, IndicatorsTree& indicators, ContextInterface& context);
