@@ -5,9 +5,11 @@
 #include <Evaluator.h>
 #include <FilePermissions.h>
 #include <FileTreeWalk.h>
+#include <GroupsIterator.h>
 #include <ListValidShells.h>
 #include <LogFilePermissions.h>
 #include <Result.h>
+#include <Users.h>
 #include <UsersIterator.h>
 #include <fnmatch.h>
 #include <map>
@@ -127,8 +129,63 @@ FilePermissionsParams GetFilePermissionArgs(const std::string& filename, const s
     return GetDefaultFilePermissionArgs(fullPath, statInfo, daemonUids, remediate);
 }
 
+struct LowAccessOwners
+{
+    uid_t uidMin;
+    std::set<gid_t> emptyGroups;
+    std::set<gid_t> interactivePrimaryGroups;
+};
+
+Result<LowAccessOwners> GetLowAccessOwners(ContextInterface& context)
+{
+    auto uidMin = GetUidMin(context);
+    if (!uidMin.HasValue())
+        return uidMin.Error();
+    LowAccessOwners owners{uidMin.Value(), {}, {}};
+    auto groups = GroupsRange::Make(context.GetSpecialFilePath("/etc/group"), context.GetLogHandle());
+    if (!groups.HasValue())
+        return groups.Error();
+    for (const auto& group : groups.Value())
+        if (!group.gr_mem || !group.gr_mem[0])
+            owners.emptyGroups.insert(group.gr_gid);
+    auto users = UsersRange::Make(context.GetSpecialFilePath("/etc/passwd"), context.GetLogHandle());
+    if (!users.HasValue())
+        return users.Error();
+    for (const auto& user : users.Value())
+        if (user.pw_uid >= owners.uidMin)
+            owners.interactivePrimaryGroups.insert(user.pw_gid);
+    return owners;
+}
+
+const char* LowAccessMask(const std::string& name)
+{
+    for (auto pattern : {"lastlog", "lastlog.*", "wtmp", "wtmp.*", "wtmp-*", "README"})
+        if (fnmatch(pattern, name.c_str(), 0) == 0)
+            return "0113";
+    for (auto pattern : {"secure", "secure.*", "secure-*", "auth.log", "auth.log.*", "syslog", "syslog.*", "syslog-*", "messages", "messages.*",
+             "messages-*", "*.journal", "*.journal~", "kern.log", "kern.log.*", "aide.log", "aide.log.*", "term.log", "term.log.*", "mail.log",
+             "mail.log.*", "ufw.log", "ufw.log.*"})
+        if (fnmatch(pattern, name.c_str(), 0) == 0)
+            return "0137";
+    for (auto pattern : {"btmp", "btmp.*", "btmp-*", "SSSD", "sssd", "gdm", "gdm3"})
+        if (fnmatch(pattern, name.c_str(), 0) == 0)
+            return "0117";
+    return "0133";
+}
+
+FilePermissionsParams GetLowAccessArgs(const std::string& filename, const std::string& path, const struct stat& metadata, const LowAccessOwners& owners)
+{
+    std::map<std::string, std::string> args{{"mask", LowAccessMask(filename)}};
+    const bool serviceOwner = metadata.st_uid < owners.uidMin && owners.emptyGroups.count(metadata.st_gid);
+    if (!serviceOwner)
+        args["owner"] = "root|syslog";
+    if (!serviceOwner || owners.interactivePrimaryGroups.count(metadata.st_gid))
+        args["group"] = "root|adm";
+    return GetFilePermissionsParams(path, args);
+}
+
 Result<Status> ProcessLogfile(const std::string& path, const std::string& filename, const struct stat& statInfo, const DaemonUidSet& daemonUids,
-    IndicatorsTree& indicators, ContextInterface& context, bool remediate)
+    const LowAccessOwners* low, IndicatorsTree& indicators, ContextInterface& context, bool remediate)
 {
     if (S_ISDIR(statInfo.st_mode))
     {
@@ -147,7 +204,7 @@ Result<Status> ProcessLogfile(const std::string& path, const std::string& filena
     }
 
     const std::string fullPath = path + "/" + filename;
-    const auto params = GetFilePermissionArgs(filename, fullPath, statInfo, daemonUids, remediate);
+    const auto params = low ? GetLowAccessArgs(filename, fullPath, statInfo, *low) : GetFilePermissionArgs(filename, fullPath, statInfo, daemonUids, remediate);
 
     OsConfigLogDebug(context.GetLogHandle(), "Processing logfile: %s with pattern-matched permissions", fullPath.c_str());
 
@@ -172,24 +229,40 @@ Result<Status> ProcessLogfile(const std::string& path, const std::string& filena
     return result.Value();
 }
 
-} // anonymous namespace
-
-Result<Status> AuditLogFilePermissions(const LogFilePermissionsParams& params, IndicatorsTree& indicators, ContextInterface& context)
+Result<Status> WalkLogfiles(const LogFilePermissionsParams& params, IndicatorsTree& indicators, ContextInterface& context, bool remediate)
 {
-    assert(params.path.HasValue());
-    OsConfigLogInfo(context.GetLogHandle(), "Auditing logfile access permissions in directory: %s", params.path->c_str());
-
+    if (params.lowAccess.Value())
+    {
+        auto owners = GetLowAccessOwners(context);
+        if (!owners.HasValue())
+            return owners.Error();
+        return FileTreeWalk(
+            params.path.Value(),
+            [&](const std::string& dir, const std::string& file, const struct stat& sb) {
+                return ProcessLogfile(dir, file, sb, {}, &owners.Value(), indicators, context, remediate);
+            },
+            BreakOnNonCompliant::False, context);
+    }
     auto daemonUids = BuildDaemonUidSet(context);
     if (!daemonUids.HasValue())
     {
         return daemonUids.Error();
     }
 
-    auto callback = [&daemonUids, &indicators, &context](const std::string& dirPath, const std::string& filename, const struct stat& statInfo) -> Result<Status> {
-        return ProcessLogfile(dirPath, filename, statInfo, daemonUids.Value(), indicators, context, false);
+    auto callback = [&](const std::string& dirPath, const std::string& filename, const struct stat& statInfo) -> Result<Status> {
+        return ProcessLogfile(dirPath, filename, statInfo, daemonUids.Value(), nullptr, indicators, context, remediate);
     };
 
-    auto result = FileTreeWalk(params.path.Value(), callback, BreakOnNonCompliant::False, context);
+    return FileTreeWalk(params.path.Value(), callback, BreakOnNonCompliant::False, context);
+}
+
+} // anonymous namespace
+
+Result<Status> AuditLogFilePermissions(const LogFilePermissionsParams& params, IndicatorsTree& indicators, ContextInterface& context)
+{
+    assert(params.path.HasValue());
+    OsConfigLogInfo(context.GetLogHandle(), "Auditing logfile access permissions in directory: %s", params.path->c_str());
+    auto result = WalkLogfiles(params, indicators, context, false);
 
     if (!result.HasValue())
     {
@@ -212,17 +285,7 @@ Result<Status> RemediateLogFilePermissions(const LogFilePermissionsParams& param
     assert(params.path.HasValue());
     OsConfigLogInfo(context.GetLogHandle(), "Remediating logfile access permissions in directory: %s", params.path->c_str());
 
-    auto daemonUids = BuildDaemonUidSet(context);
-    if (!daemonUids.HasValue())
-    {
-        return daemonUids.Error();
-    }
-
-    auto callback = [&daemonUids, &indicators, &context](const std::string& dirPath, const std::string& filename, const struct stat& statInfo) -> Result<Status> {
-        return ProcessLogfile(dirPath, filename, statInfo, daemonUids.Value(), indicators, context, true);
-    };
-
-    auto result = FileTreeWalk(params.path.Value(), callback, BreakOnNonCompliant::False, context);
+    auto result = WalkLogfiles(params, indicators, context, true);
 
     if (!result.HasValue())
     {

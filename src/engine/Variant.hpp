@@ -260,31 +260,25 @@ public:
         {
             return *this;
         }
-        if (MovedFrom == other.mIndex)
+        // Replacing the destination can destroy an object that owns other.
+        MovableVariant replacement(std::move(other));
+        if (mIndex == replacement.mIndex)
         {
             if (MovedFrom != mIndex)
             {
-                VariantDetail::Dispatch<0, Alternatives...>::Destroy(mIndex, mStorage);
+                VariantDetail::Dispatch<0, Alternatives...>::MoveAssign(mIndex, mStorage, replacement.mStorage);
             }
-            mIndex = MovedFrom;
+            return *this;
         }
-        else if (mIndex == other.mIndex)
+        if (MovedFrom != mIndex)
         {
-            VariantDetail::Dispatch<0, Alternatives...>::MoveAssign(mIndex, mStorage, other.mStorage);
-            VariantDetail::Dispatch<0, Alternatives...>::Destroy(other.mIndex, other.mStorage);
-            other.mIndex = MovedFrom;
+            VariantDetail::Dispatch<0, Alternatives...>::Destroy(mIndex, mStorage);
         }
-        else
+        if (MovedFrom != replacement.mIndex)
         {
-            if (MovedFrom != mIndex)
-            {
-                VariantDetail::Dispatch<0, Alternatives...>::Destroy(mIndex, mStorage);
-            }
-            VariantDetail::Dispatch<0, Alternatives...>::MoveConstruct(other.mIndex, mStorage, other.mStorage);
-            mIndex = other.mIndex;
-            VariantDetail::Dispatch<0, Alternatives...>::Destroy(other.mIndex, other.mStorage);
-            other.mIndex = MovedFrom;
+            VariantDetail::Dispatch<0, Alternatives...>::MoveConstruct(replacement.mIndex, mStorage, replacement.mStorage);
         }
+        mIndex = replacement.mIndex;
         return *this;
     }
 
@@ -303,16 +297,19 @@ public:
     }
 
     template <typename T>
-    T&& Get() &&
+    T Get() &&
     {
         return std::forward<T>(this->template Get<T>());
     }
 
     template <typename T>
-    const T&& Get() const&&
+    typename std::enable_if<std::is_lvalue_reference<T>::value, T>::type Get() const&&
     {
-        return std::forward<const T>(this->template Get<T>());
+        return this->template Get<T>();
     }
+
+    template <typename T>
+    typename std::enable_if<!std::is_lvalue_reference<T>::value, T>::type Get() const&& = delete;
 
     // Explicit R fixes one return type for every branch (including void).
     // Passing a single overloaded function object makes new alternatives a
@@ -340,6 +337,9 @@ public:
         }
         return VariantDetail::VisitDispatch<R, Visitor, const void*, 0, Alternatives...>::Apply(mIndex, mStorage, visitor);
     }
+
+    template <typename R, typename Visitor>
+    typename std::enable_if<std::is_reference<R>::value, R>::type Visit(Visitor&&) const&& = delete;
 
     template <typename T>
     bool Is() const noexcept
@@ -392,16 +392,19 @@ const T& As(const MovableVariant<Alternatives...>& variant)
 }
 
 template <typename T, typename... Alternatives>
-T&& As(MovableVariant<Alternatives...>&& variant)
+T As(MovableVariant<Alternatives...>&& variant)
 {
     return std::move(variant).template Get<T>();
 }
 
 template <typename T, typename... Alternatives>
-const T&& As(const MovableVariant<Alternatives...>&& variant)
+typename std::enable_if<std::is_lvalue_reference<T>::value, T>::type As(const MovableVariant<Alternatives...>&& variant)
 {
     return std::move(variant).template Get<T>();
 }
+
+template <typename T, typename... Alternatives>
+typename std::enable_if<!std::is_lvalue_reference<T>::value, T>::type As(const MovableVariant<Alternatives...>&&) = delete;
 } // namespace Kompli
 
 #endif // KOMPLI_VARIANT_HPP

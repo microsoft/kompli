@@ -194,9 +194,13 @@ Apart from that there are style rules that can't be expressed in clang-format bu
   `Optional.h`) and `Variant<...>` (`Variant.hpp`) are the engine's value
   wrappers for fallible and optional/sum-typed returns; prefer them over
   inventing a new error or optional-value shape:
-  - every payload type they hold must have a nonthrowing move constructor and
-    destructor (enforced with `static_assert`s), so the wrappers' own move and
-    reset operations are unconditionally `noexcept`;
+  - stored types must have a nonthrowing move constructor and destructor.
+    `Variant` also requires nonthrowing move assignment. These constraints
+    keep wrapper moves and resets `noexcept`;
+  - `Variant` stores borrowed alternatives as pointers; their referents must
+    outlive all uses. On rvalues, `Get` and `As` preserve borrowed references
+    but return owned values by move and reject owned access on const rvalues.
+    Reference-returning `Visit` requires an lvalue wrapper;
   - `Result<T>`/`Optional<T>` construct their payload before committing any
     tag or pointer change, so a throwing constructor never leaves a half-set
     object;
@@ -209,6 +213,11 @@ Apart from that there are style rules that can't be expressed in clang-format bu
     moved-from as its ordinary empty state.
   - use `Result<void>` for an operation that can fail but returns nothing on
     success, instead of `Optional<Error>` or a bare boolean.
+  - check `HasValue()` or use contextual boolean conversion before accessing
+    `Optional<T>`; `Value()` and `operator->()` throw `std::logic_error` when empty;
+  - `Optional<T>` copies and lvalue `ValueOr()` copy through a `const T&`.
+    Copy assignment constructs a replacement first, preserving the destination
+    if payload copying throws.
 - Always validate function inputs
 - Use early returns for validation and error conditions
 - Log errors with descriptive messages using OsConfigLogError, OsConfigLogWarning, or OsConfigLogInfo

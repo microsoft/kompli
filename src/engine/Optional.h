@@ -15,6 +15,7 @@ namespace Kompli
 {
 namespace OptionalDetail
 {
+// Raw storage for Optional<T>; payload lifetime stays wrapper-specific.
 template <typename T>
 class Storage
 {
@@ -23,19 +24,21 @@ protected:
     T* mValue = nullptr;
 
     Storage() = default;
-    ~Storage()
-    {
-        Reset();
-    }
-
-    // Precondition: this storage is empty. Only publishes mValue once the
-    // placement-new succeeds, so a throwing copy leaves this storage empty.
-    void CopyFrom(const Storage& other)
+    // Publish mValue only after the placement-new succeeds.
+    Storage(const Storage& other)
     {
         if (nullptr != other.mValue)
         {
-            mValue = ::new (static_cast<void*>(mBuffer)) T(*other.mValue);
+            mValue = ::new (static_cast<void*>(mBuffer)) T(static_cast<const T&>(*other.mValue));
         }
+    }
+    Storage& operator=(const Storage&) = delete;
+    Storage(Storage&&) = delete;
+    Storage& operator=(Storage&&) = delete;
+
+    ~Storage()
+    {
+        Reset();
     }
 
     // Precondition: this storage is empty. Nonthrowing because Optional<T>
@@ -58,44 +61,13 @@ protected:
         mValue = nullptr;
     }
 };
-
-template <typename T, bool Copyable>
-class CopyStorage;
-
-template <typename T>
-class CopyStorage<T, true> : public Storage<T>
-{
-public:
-    CopyStorage() = default;
-    CopyStorage(const CopyStorage& other)
-    {
-        this->CopyFrom(other);
-    }
-    CopyStorage& operator=(const CopyStorage& other)
-    {
-        if (this != &other)
-        {
-            CopyStorage copy(other); // May throw; *this stays untouched until here.
-            this->Reset();
-            this->MoveFrom(copy);
-        }
-        return *this;
-    }
-};
-
-template <typename T>
-class CopyStorage<T, false> : public Storage<T>
-{
-public:
-    CopyStorage() = default;
-    CopyStorage(const CopyStorage&) = delete;
-    CopyStorage& operator=(const CopyStorage&) = delete;
-};
 } // namespace OptionalDetail
 
 template <typename T>
-class Optional : private OptionalDetail::CopyStorage<T, std::is_copy_constructible<T>::value>
+class Optional : private TypeTraits::CopyStorage<OptionalDetail::Storage<T>, std::is_copy_constructible<T>::value>
 {
+    using Storage = TypeTraits::CopyStorage<OptionalDetail::Storage<T>, std::is_copy_constructible<T>::value>;
+
     // Existing type guards first so void/reference report their own
     // message; destructor before move so a throwing destructor reports its
     // own message even if a compiler stops at the first failure.
@@ -106,7 +78,7 @@ class Optional : private OptionalDetail::CopyStorage<T, std::is_copy_constructib
 
 public:
     Optional() = default;
-    Optional(T value)
+    Optional(T value) noexcept
     {
         this->mValue = ::new (static_cast<void*>(this->mBuffer)) T(std::move(value));
     }
@@ -139,19 +111,29 @@ public:
         return *this;
     }
 
-    bool HasValue() const
+    bool HasValue() const noexcept
     {
         return this->mValue != nullptr;
     }
 
-    T ValueOr(T default_value) const noexcept(NoexceptCopyable<T>())
+    T ValueOr(T default_value) const& noexcept(NoexceptCopyable<T>())
     {
         if (nullptr == this->mValue)
         {
             return default_value;
         }
 
-        return *this->mValue;
+        return static_cast<const T&>(*this->mValue);
+    }
+
+    T ValueOr(T default_value) && noexcept
+    {
+        if (nullptr == this->mValue)
+        {
+            return default_value;
+        }
+
+        return std::move(*this->mValue);
     }
 
     const T& Value() const&
@@ -159,6 +141,8 @@ public:
         CheckValue();
         return *this->mValue;
     }
+
+    const T& Value() const&& = delete;
 
     T Value() &&
     {
@@ -178,20 +162,22 @@ public:
         return this->mValue;
     }
 
+    const T* operator->() const&& = delete;
+
     T* operator->() &
     {
         CheckValue();
         return this->mValue;
     }
 
-    operator bool() const noexcept
+    explicit operator bool() const noexcept
     {
         return HasValue();
     }
 
     void Reset() noexcept
     {
-        OptionalDetail::CopyStorage<T, std::is_copy_constructible<T>::value>::Reset();
+        Storage::Reset();
     }
 
 private:

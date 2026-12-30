@@ -304,6 +304,18 @@ TEST(ResultAllocationTest, VoidCopyAssignmentFromMovedFromSourceNeverAllocatesOr
     FaultOutcome outcome = RunUnderFault([&]() { destination = success; });
     EXPECT_FALSE(outcome.caught);
     EXPECT_EQ(0u, outcome.attempts);
+    EXPECT_FALSE(destination.HasValue());
+    EXPECT_THROW(destination.Error(), std::logic_error);
+
+    Result<void> failure = Error("failure", 41);
+    movedFromSuccess = std::move(failure);
+    ASSERT_EQ(41, movedFromSuccess.Error().code);
+    destination = Result<void>::Success();
+    outcome = RunUnderFault([&]() { destination = failure; });
+    EXPECT_FALSE(outcome.caught);
+    EXPECT_EQ(0u, outcome.attempts);
+    EXPECT_FALSE(destination.HasValue());
+    EXPECT_THROW(destination.Error(), std::logic_error);
 }
 
 // Construct-then-commit for Result<std::string> and Optional<std::string>.

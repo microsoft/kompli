@@ -20,6 +20,20 @@ struct ThrowingMove
     ThrowingMove& operator=(ThrowingMove&&) noexcept(false);
 };
 
+struct ThrowingMoveAssignment
+{
+    ThrowingMoveAssignment(ThrowingMoveAssignment&&) noexcept = default;
+    ThrowingMoveAssignment& operator=(ThrowingMoveAssignment&&) noexcept(false);
+};
+
+struct Identity
+{
+    const int& operator()(const int& value) const
+    {
+        return value;
+    }
+};
+
 struct NoMoveAssignment
 {
     NoMoveAssignment(NoMoveAssignment&&) noexcept = default;
@@ -67,7 +81,9 @@ void ValidControl()
     const Variant<int, char>& constView = value;
     (void)As<int>(constView);
     (void)As<int>(std::move(value));
-    (void)As<int>(std::move(constView));
+    const Variant<int> single(InPlaceType<int>{}, 1);
+    (void)single.Visit<const int&>(Identity{});
+    (void)Variant<int>(InPlaceType<int>{}, 1).Visit<int>(IntOnly{});
     int referent = 3;
     const int constReferent = 4;
     Variant<int&, const int&> mutableRef(InPlaceType<int&>{}, referent);
@@ -190,6 +206,25 @@ void InconsistentVisitResult()
 {
     Variant<int, Missing> value(InPlaceType<int>{}, 1);
     (void)value.Visit<int>(Both{});
+}
+#elif VARIANT_COMPILE_CASE == 27
+static_assert(sizeof(Variant<ThrowingMoveAssignment>) > 0, "instantiate throwing move assignment");
+#elif VARIANT_COMPILE_CASE == 28
+void ConstRvalueGet()
+{
+    const Variant<int> value(InPlaceType<int>{}, 1);
+    (void)std::move(value).Get<int>();
+}
+#elif VARIANT_COMPILE_CASE == 29
+void ConstRvalueAs()
+{
+    const Variant<int> value(InPlaceType<int>{}, 1);
+    (void)As<int>(std::move(value));
+}
+#elif VARIANT_COMPILE_CASE == 30
+void TemporaryReferenceVisit()
+{
+    (void)Variant<int>(InPlaceType<int>{}, 1).Visit<const int&>(Identity{});
 }
 #else
 #error Unknown Variant compile case

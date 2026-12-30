@@ -24,6 +24,49 @@ using Kompli::RemediateLogFilePermissions;
 using Kompli::Result;
 using Kompli::Status;
 
+TEST(LogfileLowAccessTest, AuditAndRemediationDistinguishGenericAndSensitiveLogs)
+{
+    MockContext context;
+    IndicatorsTree indicators;
+    indicators.Push("LogFilePermissions");
+    const auto directory = context.GetTempdirPath() + "/logs";
+    ASSERT_EQ(0, mkdir(directory.c_str(), 0700));
+    const auto ordinary = directory + "/dnf.log";
+    const auto sensitive = directory + "/syslog.port";
+    std::ofstream(ordinary) << "ordinary";
+    std::ofstream(sensitive) << "sensitive";
+    ASSERT_EQ(0, chmod(ordinary.c_str(), 0644));
+    ASSERT_EQ(0, chmod(sensitive.c_str(), 0600));
+    EXPECT_CALL(context, GetFileContents("/etc/login.defs")).WillRepeatedly(testing::Return("UID_MIN " + std::to_string(geteuid() + 1) + "\n"));
+    context.SetSpecialFilePath("/etc/group", context.MakeTempfile("service:x:" + std::to_string(getegid()) + ":\n"));
+    context.SetSpecialFilePath("/etc/passwd", context.MakeTempfile(""));
+    LogFilePermissionsParams params;
+    params.path = directory;
+    params.lowAccess = true;
+    ASSERT_EQ(Status::Compliant, AuditLogFilePermissions(params, indicators, context).Value());
+    ASSERT_EQ(0, chmod(sensitive.c_str(), 0644));
+    ASSERT_EQ(Status::NonCompliant, AuditLogFilePermissions(params, indicators, context).Value());
+    ASSERT_EQ(0, chmod(ordinary.c_str(), 0666));
+    const auto outside = context.MakeTempfile("not a logfile");
+    ASSERT_EQ(0, chmod(outside.c_str(), 0666));
+    ASSERT_EQ(0, symlink(outside.c_str(), (directory + "/linked").c_str()));
+    ASSERT_EQ(Status::Compliant, RemediateLogFilePermissions(params, indicators, context).Value());
+    ASSERT_EQ(Status::Compliant, AuditLogFilePermissions(params, indicators, context).Value());
+    struct stat metadata
+    {
+    };
+    ASSERT_EQ(0, stat(ordinary.c_str(), &metadata));
+    EXPECT_EQ(0644U, metadata.st_mode & 0777U);
+    ASSERT_EQ(0, stat(sensitive.c_str(), &metadata));
+    EXPECT_EQ(0640U, metadata.st_mode & 0777U);
+    ASSERT_EQ(0, stat(outside.c_str(), &metadata));
+    EXPECT_EQ(0666U, metadata.st_mode & 0777U);
+    ASSERT_EQ(0, chmod(sensitive.c_str(), 0600));
+    ASSERT_EQ(Status::Compliant, RemediateLogFilePermissions(params, indicators, context).Value());
+    ASSERT_EQ(0, stat(sensitive.c_str(), &metadata));
+    EXPECT_EQ(0600U, metadata.st_mode & 0777U);
+}
+
 class EnsureLogfileAccessTest : public ::testing::Test
 {
 protected:

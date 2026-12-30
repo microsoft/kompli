@@ -115,16 +115,13 @@ static_assert(sizeof(Variant<Wide, Large>) >= sizeof(Large), "size maximum with 
 static_assert(sizeof(Variant<Large, Wide>) >= sizeof(Large), "size maximum with Large first");
 static_assert(std::is_same<decltype(std::declval<Scalar&>().Get<int>()), int&>::value, "lvalue access");
 static_assert(std::is_same<decltype(std::declval<const Scalar&>().Get<int>()), const int&>::value, "const lvalue access");
-static_assert(std::is_same<decltype(std::declval<Scalar&&>().Get<int>()), int&&>::value, "rvalue access");
-static_assert(std::is_same<decltype(std::declval<const Scalar&&>().Get<int>()), const int&&>::value, "const rvalue access");
+static_assert(std::is_same<decltype(std::declval<Scalar&&>().Get<int>()), int>::value, "rvalue Get returns an owned value");
 static_assert(std::is_same<decltype(As<int>(std::declval<Scalar&>())), int&>::value, "mutable As returns lvalue reference");
 static_assert(std::is_same<decltype(As<int>(std::declval<const Scalar&>())), const int&>::value, "const As returns lvalue reference");
-static_assert(std::is_same<decltype(As<int>(std::declval<Scalar&&>())), int&&>::value, "mutable As returns rvalue reference");
-static_assert(std::is_same<decltype(As<int>(std::declval<const Scalar&&>())), const int&&>::value, "const As returns rvalue reference");
+static_assert(std::is_same<decltype(As<int>(std::declval<Scalar&&>())), int>::value, "rvalue As returns an owned value");
 static_assert(!noexcept(As<int>(std::declval<Scalar&>())), "mutable As can report inactive alternatives");
 static_assert(!noexcept(As<int>(std::declval<const Scalar&>())), "const As can report inactive alternatives");
 static_assert(!noexcept(As<int>(std::declval<Scalar&&>())), "rvalue As can report inactive alternatives");
-static_assert(!noexcept(As<int>(std::declval<const Scalar&&>())), "const rvalue As can report inactive alternatives");
 static_assert(std::is_same<decltype(std::declval<Scalar&>().Is<int>()), bool>::value, "mutable Is returns bool");
 static_assert(std::is_same<decltype(std::declval<const Scalar&>().Is<char>()), bool>::value, "const Is returns bool");
 static_assert(noexcept(std::declval<Scalar&>().Is<int>()), "mutable Is is nonthrowing");
@@ -349,16 +346,16 @@ TEST(VariantTest, GlobalPlacementConstructionBypassesClassOverload)
         Adversarial replacement(InPlaceType<int>{}, 9);
         replacement = std::move(moved);
         EXPECT_EQ(0, AdversarialPlacement::PlacementCalls());
-        EXPECT_EQ(4, state.constructed);
-        EXPECT_EQ(3, state.moves);
-        EXPECT_EQ(3, state.destroyed);
+        EXPECT_EQ(5, state.constructed);
+        EXPECT_EQ(4, state.moves);
+        EXPECT_EQ(4, state.destroyed);
         EXPECT_EQ(1, state.alive);
         EXPECT_TRUE(replacement.Is<AdversarialPlacement>());
     }
     EXPECT_EQ(0, AdversarialPlacement::PlacementCalls());
     EXPECT_EQ(0, state.alive);
-    EXPECT_EQ(4, state.constructed);
-    EXPECT_EQ(4, state.destroyed);
+    EXPECT_EQ(5, state.constructed);
+    EXPECT_EQ(5, state.destroyed);
 }
 
 TEST(VariantTest, BorrowedReferencesHaveLogicalAccessInEveryCategory)
@@ -463,17 +460,17 @@ TEST(VariantTest, OwnedAndBorrowedTransitionsDestroyOnlyOwnedStorage)
         EXPECT_EQ(std::addressof(referent), std::addressof(owned.Get<Tracked&>()));
         Mixed newOwned(InPlaceType<Tracked>{}, seed);
         ref = std::move(newOwned);
-        EXPECT_EQ(1, state.moves);
+        EXPECT_EQ(2, state.moves);
         EXPECT_EQ(3, state.alive);
-        EXPECT_EQ(2, state.destroyed);
-        ref = std::move(owned);
         EXPECT_EQ(3, state.destroyed);
+        ref = std::move(owned);
+        EXPECT_EQ(4, state.destroyed);
         EXPECT_EQ(2, state.alive);
         EXPECT_TRUE(ref.Is<Tracked&>());
         EXPECT_FALSE(ref.Is<Tracked>());
         owned = Mixed(InPlaceType<const Tracked&>{}, referent);
         EXPECT_EQ(std::addressof(referent), std::addressof(owned.Get<const Tracked&>()));
-        EXPECT_EQ(1, state.moves);
+        EXPECT_EQ(2, state.moves);
         EXPECT_EQ(0, state.moveAssignments);
     }
     EXPECT_EQ(0, state.alive);
@@ -540,11 +537,9 @@ TEST(VariantTest, ExactAccessAndAlignment)
     value.Get<int>() = 42;
     EXPECT_EQ(42, static_cast<const Scalar&>(value).Get<int>());
     EXPECT_EQ(42, std::move(value).Get<int>());
-    EXPECT_EQ(42, std::move(static_cast<const Scalar&>(value)).Get<int>());
     EXPECT_THROW(value.Get<char>(), std::logic_error);
     EXPECT_THROW(static_cast<const Scalar&>(value).Get<char>(), std::logic_error);
     EXPECT_THROW(std::move(value).Get<char>(), std::logic_error);
-    EXPECT_THROW(std::move(static_cast<const Scalar&>(value)).Get<char>(), std::logic_error);
 
     Variant<Wide, char> aligned(InPlaceType<Wide>{}, Wide{});
     EXPECT_EQ(0u, reinterpret_cast<std::uintptr_t>(&aligned.Get<Wide>()) % alignof(Wide));
@@ -570,18 +565,14 @@ TEST(VariantTest, PublicAsChecksEveryValueCategory)
     const Scalar& constView = value;
     EXPECT_EQ(42, As<int>(constView));
     EXPECT_EQ(42, As<int>(std::move(value)));
-    EXPECT_EQ(42, As<int>(std::move(constView)));
 
     EXPECT_THROW(As<char>(value), std::logic_error);
     EXPECT_THROW(As<char>(constView), std::logic_error);
     EXPECT_THROW(As<char>(std::move(value)), std::logic_error);
-    EXPECT_THROW(As<char>(std::move(constView)), std::logic_error);
 
     const Scalar constValue(InPlaceType<char>{}, 'x');
     EXPECT_EQ('x', As<char>(constValue));
-    EXPECT_EQ('x', As<char>(std::move(constValue)));
     EXPECT_THROW(As<int>(constValue), std::logic_error);
-    EXPECT_THROW(As<int>(std::move(constValue)), std::logic_error);
 }
 
 TEST(VariantTest, PublicAsMovesOwnerWithoutEndingSourceLifetime)
@@ -651,8 +642,8 @@ TEST(VariantTest, SameAlternativeMoveAssignsAndSelfMoveDoesNothing)
         destination = std::move(source);
         EXPECT_EQ(9, destination.Get<Tracked>().value);
         EXPECT_EQ(1, state.moveAssignments);
-        // The source's own payload is destroyed once it is replaced.
-        EXPECT_EQ(1, state.destroyed);
+        // Both the original source and the staged replacement are retired.
+        EXPECT_EQ(2, state.destroyed);
         Observable& alias = destination;
         destination = std::move(alias);
         EXPECT_EQ(9, destination.Get<Tracked>().value);
@@ -673,11 +664,11 @@ TEST(VariantTest, CrossAlternativeMoveReplacesExactlyOnce)
         Observable destination(InPlaceType<int>{}, 1);
         destination = std::move(source);
         EXPECT_EQ(6, destination.Get<Tracked>().value);
-        EXPECT_EQ(1, state.moves);
+        EXPECT_EQ(2, state.moves);
         EXPECT_EQ(0, state.moveAssignments);
         destination = Observable(InPlaceType<int>{}, 7);
         EXPECT_EQ(7, destination.Get<int>());
-        EXPECT_EQ(2, state.destroyed);
+        EXPECT_EQ(3, state.destroyed);
         source = Observable(InPlaceType<int>{}, 8);
         EXPECT_EQ(8, source.Get<int>());
     }
@@ -736,6 +727,40 @@ TEST(VariantTest, LiveSourceAssignedIntoMovedFromDestinationReinitializes)
     }
     EXPECT_EQ(0, state.alive);
     EXPECT_EQ(state.constructed, state.destroyed);
+}
+
+struct Node
+{
+    using Child = std::unique_ptr<Node>;
+    using Value = Variant<int, Child>;
+
+    explicit Node(int& destroyed)
+        : destroyed(destroyed),
+          value(InPlaceType<int>{}, 42)
+    {
+    }
+
+    ~Node()
+    {
+        ++destroyed;
+    }
+
+    int& destroyed;
+    Value value;
+};
+
+TEST(VariantTest, ReplacingOwnerWithNestedSourcePreservesChildThenExtractsLeaf)
+{
+    int destroyed = 0;
+    Node::Value root(InPlaceType<Node::Child>{}, Node::Child(new Node(destroyed)));
+    root.Get<Node::Child>()->value = Node::Value(InPlaceType<Node::Child>{}, Node::Child(new Node(destroyed)));
+
+    root = std::move(root.Get<Node::Child>()->value);
+    ASSERT_EQ(1, destroyed);
+    ASSERT_TRUE(root.Get<Node::Child>());
+    root = std::move(root.Get<Node::Child>()->value);
+    EXPECT_EQ(2, destroyed);
+    EXPECT_EQ(42, root.Get<int>());
 }
 
 TEST(VariantTest, MoveOnlyResourceOwnership)

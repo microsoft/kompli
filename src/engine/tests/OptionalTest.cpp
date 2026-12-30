@@ -62,6 +62,23 @@ struct ThrowingCopy
     ThrowingCopy& operator=(ThrowingCopy&&) = delete;
 };
 
+struct ThrowingMutableCopy
+{
+    explicit ThrowingMutableCopy(int value) noexcept
+        : value(value)
+    {
+    }
+
+    ThrowingMutableCopy(const ThrowingMutableCopy&) noexcept = default;
+    ThrowingMutableCopy(ThrowingMutableCopy&)
+    {
+        throw std::runtime_error("mutable copy");
+    }
+    ThrowingMutableCopy(ThrowingMutableCopy&&) noexcept = default;
+
+    int value;
+};
+
 static_assert(std::is_copy_constructible<Optional<int>>::value, "copyable Optional must be copy constructible");
 static_assert(std::is_copy_assignable<Optional<int>>::value, "copyable Optional must be copy assignable");
 static_assert(!std::is_copy_constructible<Optional<std::unique_ptr<int>>>::value, "move-only Optional must not be copy constructible");
@@ -70,6 +87,8 @@ static_assert(std::is_copy_assignable<Optional<CopyConstructibleNotAssignable>>:
 static_assert(std::is_same<decltype(std::declval<Optional<int>&&>().Value()), int>::value, "rvalue Optional access returns by value");
 static_assert(!noexcept(std::declval<Optional<int>&&>().Value()), "checked rvalue Optional access may throw");
 static_assert(noexcept(std::declval<const Optional<int>&>().ValueOr(std::declval<const int&>())), "nonthrowing scalar ValueOr remains nonthrowing");
+static_assert(noexcept(std::declval<Optional<std::unique_ptr<int>>&&>().ValueOr(std::declval<std::unique_ptr<int>>())),
+    "rvalue ValueOr is nonthrowing for an allowed payload");
 static_assert(std::is_nothrow_move_constructible<Optional<int>>::value, "Optional<int> move construction is nonthrowing");
 static_assert(std::is_nothrow_move_assignable<Optional<int>>::value, "Optional<int> move assignment is nonthrowing");
 static_assert(!std::is_nothrow_copy_constructible<ThrowingCopy>::value, "test isolates a throwing copy");
@@ -111,9 +130,6 @@ TEST_F(OptionalTest, MoveContructor)
 {
     Optional<int> opt1(42);
     Optional<int> opt2(std::move(opt1));
-#ifndef __clang_analyzer__
-    ASSERT_FALSE(opt1.HasValue());
-#endif
     ASSERT_TRUE(opt2.HasValue());
     ASSERT_EQ(opt2.Value(), 42);
 }
@@ -128,14 +144,42 @@ TEST_F(OptionalTest, CopyAssignment)
     ASSERT_EQ(opt2.Value(), 42);
 }
 
+TEST_F(OptionalTest, CopyConstructionAndAssignmentUseConstPayload)
+{
+    const Optional<ThrowingMutableCopy> source(ThrowingMutableCopy(42));
+    Optional<ThrowingMutableCopy> copy(source);
+    EXPECT_EQ(42, copy.Value().value);
+
+    Optional<ThrowingMutableCopy> destination(ThrowingMutableCopy(7));
+    destination = source;
+    EXPECT_EQ(42, destination.Value().value);
+}
+
+TEST_F(OptionalTest, CopyAssignmentFromEmptyLvalueDestroysEngagedPayload)
+{
+    Optional<std::shared_ptr<int>> source;
+    int destructionCount = 0;
+    auto payload = std::shared_ptr<int>(new int(42), [&destructionCount](int* value) {
+        ++destructionCount;
+        delete value;
+    });
+    std::weak_ptr<int> payloadLifetime(payload);
+    Optional<std::shared_ptr<int>> destination(payload);
+    payload.reset();
+
+    destination = source;
+
+    EXPECT_FALSE(destination.HasValue());
+    EXPECT_EQ(destructionCount, 1);
+    EXPECT_TRUE(payloadLifetime.expired());
+    EXPECT_FALSE(source.HasValue());
+}
+
 TEST_F(OptionalTest, MoveAssignment)
 {
     Optional<int> opt1(42);
     Optional<int> opt2;
     opt2 = std::move(opt1);
-#ifndef __clang_analyzer__
-    ASSERT_FALSE(opt1.HasValue());
-#endif
     ASSERT_TRUE(opt2.HasValue());
     ASSERT_EQ(opt2.Value(), 42);
 }
@@ -170,6 +214,29 @@ TEST_F(OptionalTest, ValueOr)
     ASSERT_EQ(opt.ValueOr(42), 42);
     opt = 43;
     ASSERT_EQ(opt.ValueOr(42), 43);
+}
+
+TEST_F(OptionalTest, ConstValueOrUsesNonthrowingConstCopy)
+{
+    const Optional<ThrowingMutableCopy> present(ThrowingMutableCopy(43));
+    static_assert(noexcept(present.ValueOr(ThrowingMutableCopy(42))), "const payload copying is nonthrowing");
+    EXPECT_EQ(43, present.ValueOr(ThrowingMutableCopy(42)).value);
+}
+
+TEST_F(OptionalTest, RvalueValueOrMovesEngagedMoveOnlyValue)
+{
+    Optional<std::unique_ptr<int>> present(std::unique_ptr<int>(new int(43)));
+    std::unique_ptr<int> value = std::move(present).ValueOr(std::unique_ptr<int>(new int(42)));
+    ASSERT_NE(nullptr, value);
+    EXPECT_EQ(43, *value);
+}
+
+TEST_F(OptionalTest, RvalueValueOrReturnsMoveOnlyFallbackWhenEmpty)
+{
+    Optional<std::unique_ptr<int>> empty;
+    std::unique_ptr<int> value = std::move(empty).ValueOr(std::unique_ptr<int>(new int(42)));
+    ASSERT_NE(nullptr, value);
+    EXPECT_EQ(42, *value);
 }
 
 TEST_F(OptionalTest, ValueOrPropagatesThrowingCopyAndIsolatesFallbackMove)
@@ -239,11 +306,17 @@ TEST_F(OptionalTest, MoveOnlyValueAndEmptyTransitions)
 {
     Optional<std::unique_ptr<int>> source(std::unique_ptr<int>(new int(42)));
     Optional<std::unique_ptr<int>> moved(std::move(source));
+#ifndef __clang_analyzer__
+    EXPECT_FALSE(source.HasValue());
+#endif
     ASSERT_TRUE(moved.HasValue());
     EXPECT_EQ(*moved.Value(), 42);
 
     Optional<std::unique_ptr<int>> destination(std::unique_ptr<int>(new int(7)));
     destination = std::move(moved);
+#ifndef __clang_analyzer__
+    EXPECT_FALSE(moved.HasValue());
+#endif
     ASSERT_TRUE(destination.HasValue());
     EXPECT_EQ(*destination.Value(), 42);
     destination = Optional<std::unique_ptr<int>>{};
