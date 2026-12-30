@@ -208,8 +208,9 @@ class MovableVariant
     static_assert(TypeTraits::All<std::is_nothrow_destructible<typename VariantDetail::Storage<Alternatives>::Type>::value...>::value,
         "Variant requires nonthrowing destructors");
 
+    // Zero-initialize storage because GCC 8 loses track of the active alternative in the move-assignment temporary.
     alignas(TypeTraits::Max(alignof(
-        typename VariantDetail::Storage<Alternatives>::Type)...)) char mStorage[TypeTraits::Max(sizeof(typename VariantDetail::Storage<Alternatives>::Type)...)];
+        typename VariantDetail::Storage<Alternatives>::Type)...)) char mStorage[TypeTraits::Max(sizeof(typename VariantDetail::Storage<Alternatives>::Type)...)]{};
     std::size_t mIndex;
 
     // An index outside the alternative list means moved-from: no payload is
