@@ -366,6 +366,9 @@ that an algorithm has been disabled for new use.
 
 ### Run a profile
 
+To build from source and try both profiles together, follow the
+[Ubuntu 24.04 VM walkthrough](pqc-ubuntu-vm.md).
+
 Use the file matching the host. From a private report directory:
 
 ```bash

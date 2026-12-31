@@ -9,7 +9,7 @@ See the [glossary](docs/glossary.md) for project and interface terminology.
 
 The standalone CLI includes [post-quantum migration and readiness benchmarks](docs/cli.md#post-quantum-cryptography-pqc)
 for Ubuntu 24.04 and RHEL 9.x. These are read-only configuration audits, not
-proof of system-wide PQC protection.
+proof of system-wide PQC protection. [Try both profiles in an Ubuntu 24.04 VM](docs/pqc-ubuntu-vm.md).
 
 ## History
 
