@@ -830,6 +830,50 @@ TEST(ValidatePlanForRunTest, AcceptsKnownRuleAndValidParameters)
     EXPECT_FALSE(ValidatePlanForRun(plan, {document}, MakeDistribution()).HasValue());
 }
 
+TEST(ValidatePlanForRunTest, PqcProfilesComposeOnlyOnSupportedHostsAndValidateReviewParameters)
+{
+    for (const std::string target : {"ubuntu-24.04", "rhel-9"})
+    {
+        SCOPED_TRACE(target);
+        Kompli::Cli::Plan plan;
+        std::vector<Kompli::BenchmarkDefinition::BenchmarkDocument> documents;
+        std::vector<std::pair<std::string, Kompli::BenchmarkInfo>> identities;
+        for (const auto* profile : {"transition", "readiness"})
+        {
+            Kompli::Cli::PlanBenchmark block;
+            block.file = std::string(KOMPLI_PQC_DIR) + "/pqc-" + profile + "-" + target + ".benchmark.json";
+            std::ifstream file(block.file);
+            ASSERT_TRUE(file);
+            auto parsed = Kompli::BenchmarkDefinition::ParseStream(file, nullptr);
+            ASSERT_TRUE(parsed.HasValue()) << parsed.Error().message;
+            block.version = parsed->version;
+            block.versionConstraint = Kompli::ContentVersionToString(block.version);
+            for (const auto& rule : parsed->resources)
+            {
+                auto& mode = block.rules[rule.id];
+                for (const auto& parameter : rule.parameterMetadata)
+                    mode.parameters[parameter.first] = parameter.second.defaultValue;
+            }
+            identities.emplace_back(block.file, parsed->benchmarkInfo);
+            documents.push_back(std::move(parsed).Value());
+            plan.benchmarks.push_back(std::move(block));
+        }
+        EXPECT_FALSE(Kompli::Cli::CheckUniqueBenchmarkIdentities(identities).HasValue());
+        const bool ubuntu = target == "ubuntu-24.04";
+        auto host = MakeDistribution(ubuntu ? "24.04" : "9.7");
+        host.distribution = ubuntu ? Kompli::LinuxDistribution::Ubuntu : Kompli::LinuxDistribution::RHEL;
+        EXPECT_FALSE(ValidatePlanForRun(plan, documents, host).HasValue());
+        auto& parameters = plan.benchmarks.front().rules.at("PQC.REVIEW.01").parameters;
+        parameters = {{"OUTCOME", "clear"}, {"REFERENCE", "case-123"}, {"EXPIRES", "2099-01-01"}};
+        EXPECT_FALSE(ValidatePlanForRun(plan, documents, host).HasValue());
+        parameters["REFERENCE"] = "not a ticket";
+        EXPECT_TRUE(ValidatePlanForRun(plan, documents, host).HasValue());
+        parameters["REFERENCE"] = "case-123";
+        host.version = ubuntu ? "22.04" : "10.0";
+        EXPECT_TRUE(ValidatePlanForRun(plan, documents, host).HasValue());
+    }
+}
+
 TEST(ValidatePlanForRunTest, RejectsInapplicableBlock)
 {
     auto document = ParseDocument(kBenchmarkJson);

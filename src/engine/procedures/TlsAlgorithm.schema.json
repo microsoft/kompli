@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "audit": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "NginxTlsOption"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "NginxTlsOption": {
+              "type": "object",
+              "required": [
+                "option",
+                "operation",
+                "values"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "option": {
+                  "type": "string",
+                  "description": "One list per nginx HTTP TLS server, or DH parameter file binding (custom or none)",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((groups|signatureAlgorithms|dhParameters))$|(^(groups|signatureAlgorithms|dhParameters)$))"
+                },
+                "operation": {
+                  "type": "string",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((all_in|any_in|none_in))$|(^(all_in|any_in|none_in)$))"
+                },
+                "values": {
+                  "type": "string",
+                  "description": "Comma-separated algorithm identifiers"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "X509Algorithm"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "X509Algorithm": {
+              "type": "object",
+              "required": [
+                "field",
+                "operation",
+                "values"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "description": "Check the leaf key, signing key type (or unambiguous external signature family) or signature family in an nginx chain",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((subject|issuer|signature))$|(^(subject|issuer|signature)$))"
+                },
+                "operation": {
+                  "type": "string",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((all_in|any_in|none_in))$|(^(all_in|any_in|none_in)$))"
+                },
+                "values": {
+                  "type": "string",
+                  "description": "Comma-separated algorithm identifiers"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "remediation": {
+      "anyOf": []
+    }
+  }
+}

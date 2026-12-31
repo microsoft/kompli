@@ -26,6 +26,9 @@ const char* Bindings<AuditdWatchParams>::names[] = {"path", "permissions"};
 // CommandOutputMatch.h:43
 const char* Bindings<CommandOutputMatchParams>::names[] = {"command", "awk", "pattern", "type"};
 
+// CryptoPolicy.h:28
+const char* Bindings<CryptoPolicyParams>::names[] = {"format", "path", "option", "operation", "values"};
+
 // DconfValue.h:31
 const char* Bindings<DconfValueParams>::names[] = {"key", "value", "operation"};
 
@@ -49,6 +52,9 @@ const char* Bindings<FilesystemMountOptionParams>::names[] = {"mountpoint", "mou
 
 // GsettingsValue.h:56
 const char* Bindings<GsettingsValueParams>::names[] = {"schema", "key", "keyType", "operation", "value"};
+
+// IkeProposal.h:23
+const char* Bindings<IkeProposalParams>::names[] = {"scope", "operation", "values"};
 
 // KernelModule.h:15
 const char* Bindings<KernelModuleUnavailableParams>::names[] = {"moduleName"};
@@ -83,6 +89,12 @@ const char* Bindings<PackageInstalledParams>::names[] = {"packageName", "minPack
 // PasswordPolicyOption.h:30
 const char* Bindings<PasswordPolicyOptionParams>::names[] = {"policy", "option", "value", "integratePam", "syncHistoryConfig"};
 
+// ReviewEvidence.h:22
+const char* Bindings<ReviewFieldParams>::names[] = {"name", "value", "pattern"};
+
+// ReviewEvidence.h:28
+const char* Bindings<ReviewExpiryParams>::names[] = {"date"};
+
 // SCE.h:18
 const char* Bindings<SCEParams>::names[] = {"scriptName", "environment"};
 
@@ -91,6 +103,15 @@ const char* Bindings<ShadowFieldParams>::names[] = {"username", "usernameOperati
 
 // SshKeyPermissions.h:24
 const char* Bindings<SshKeyPermissionsParams>::names[] = {"type"};
+
+// SshdAlgorithm.h:25
+const char* Bindings<SshdAlgorithmParams>::names[] = {"option", "operation", "values", "conditional"};
+
+// SshdAlgorithm.h:34
+const char* Bindings<SshHostKeyAlgorithmParams>::names[] = {"operation", "values"};
+
+// SshdAlgorithm.h:41
+const char* Bindings<SshdStartupParams>::names[] = {"unit"};
 
 // SshdOption.h:67
 const char* Bindings<SshdOptionParams>::names[] = {"option", "value", "op", "mode", "readExtraConfigs", "remediationValue"};
@@ -113,6 +134,12 @@ const char* Bindings<TestingProcedureParametrizedParams>::names[] = {"result"};
 // TestingProcedures.h:38
 const char* Bindings<TestingProcedureGetParamValuesParams>::names[] = {"KEY1", "KEY2", "KEY3"};
 
+// TlsAlgorithm.h:22
+const char* Bindings<NginxTlsOptionParams>::names[] = {"option", "operation", "values"};
+
+// TlsAlgorithm.h:35
+const char* Bindings<X509AlgorithmParams>::names[] = {"field", "operation", "values"};
+
 // UfwStatus.h:16
 const char* Bindings<UfwStatusParams>::names[] = {"statusRegex"};
 
@@ -133,6 +160,7 @@ const ProcedureMap Evaluator::mProcedureMap = {
     {"AuditdRules", {MakeHandler(AuditAuditdRules), nullptr}},
     {"AuditdWatch", {MakeHandler(AuditAuditdWatch), MakeHandler(RemediateAuditdWatch)}},
     {"CommandOutputMatch", {MakeHandler(AuditCommandOutputMatch), nullptr}},
+    {"CryptoPolicy", {MakeHandler(AuditCryptoPolicy), nullptr}},
     {"DconfValue", {MakeHandler(AuditDconfValue), MakeHandler(RemediateDconfValue)}},
     {"DefaultUmask", {MakeHandler(AuditDefaultUmask), MakeHandler(RemediateDefaultUmask)}},
     {"FileExists", {MakeHandler(AuditFileExists), nullptr}},
@@ -143,6 +171,7 @@ const ProcedureMap Evaluator::mProcedureMap = {
     {"FilesystemMountOption", {MakeHandler(AuditFilesystemMountOption), MakeHandler(RemediateFilesystemMountOption)}},
     {"FirewalldZoneTargets", {MakeHandler(AuditFirewalldZoneTargets), nullptr}},
     {"GsettingsValue", {MakeHandler(AuditGsettingsValue), MakeHandler(RemediateGsettingsValue)}},
+    {"IkeProposal", {MakeHandler(AuditIkeProposal), nullptr}},
     {"Ip6tablesOpenPorts", {MakeHandler(AuditIp6tablesOpenPorts), nullptr}},
     {"IptablesOpenPorts", {MakeHandler(AuditIptablesOpenPorts), nullptr}},
     {"KernelModuleUnavailable", {MakeHandler(AuditKernelModuleUnavailable), MakeHandler(RemediateKernelModuleUnavailable)}},
@@ -152,6 +181,7 @@ const ProcedureMap Evaluator::mProcedureMap = {
     {"MtaLocalOnly", {MakeHandler(AuditMtaLocalOnly), nullptr}},
     {"NameserverCount", {MakeHandler(AuditNameserverCount), nullptr}},
     {"NetworkInterfaceFlag", {MakeHandler(AuditNetworkInterfaceFlag), nullptr}},
+    {"NginxTlsOption", {MakeHandler(AuditNginxTlsOption), nullptr}},
     {"NoDuplicateEntries", {MakeHandler(AuditNoDuplicateEntries), nullptr}},
     {"NoShadowPrimaryGroup", {MakeHandler(AuditNoShadowPrimaryGroup), nullptr}},
     {"NoShellAccountsLocked", {MakeHandler(AuditNoShellAccountsLocked), nullptr}},
@@ -165,13 +195,18 @@ const ProcedureMap Evaluator::mProcedureMap = {
     {"RemediationNotApplicable", {nullptr, MakeHandler(RemediateRemediationNotApplicable)}},
     {"RemediationParametrized", {nullptr, MakeHandler(RemediateRemediationParametrized)}},
     {"RemediationSuccess", {nullptr, MakeHandler(RemediateRemediationSuccess)}},
+    {"ReviewExpiry", {MakeHandler(AuditReviewExpiry), nullptr}},
+    {"ReviewField", {MakeHandler(AuditReviewField), nullptr}},
     {"RootPathSecurity", {MakeHandler(AuditRootPathSecurity), nullptr}},
     {"SCE", {MakeHandler(AuditSCE), MakeHandler(RemediateSCE)}},
     {"SetBenchmarkSettings", {MakeHandler(AuditSetBenchmarkSettings), nullptr}},
     {"ShadowField", {MakeHandler(AuditShadowField), nullptr}},
     {"ShellTimeout", {MakeHandler(AuditShellTimeout), MakeHandler(RemediateShellTimeout)}},
+    {"SshHostKeyAlgorithm", {MakeHandler(AuditSshHostKeyAlgorithm), nullptr}},
     {"SshKeyPermissions", {MakeHandler(AuditSshKeyPermissions), MakeHandler(RemediateSshKeyPermissions)}},
+    {"SshdAlgorithm", {MakeHandler(AuditSshdAlgorithm), nullptr}},
     {"SshdOption", {MakeHandler(AuditSshdOption), MakeHandler(RemediateSshdOption)}},
+    {"SshdStartup", {MakeHandler(AuditSshdStartup), nullptr}},
     {"SysctlValue", {MakeHandler(AuditSysctlValue), MakeHandler(RemediateSysctlValue)}},
     {"SystemAccountShell", {MakeHandler(AuditSystemAccountShell), nullptr}},
     {"SystemdConfigValue", {MakeHandler(AuditSystemdConfigValue), MakeHandler(RemediateSystemdConfigValue)}},
@@ -183,6 +218,7 @@ const ProcedureMap Evaluator::mProcedureMap = {
     {"UserDotFilePermissions", {MakeHandler(AuditUserDotFilePermissions), MakeHandler(RemediateUserDotFilePermissions)}},
     {"UserHomeDirectoryPermissions", {MakeHandler(AuditUserHomeDirectoryPermissions), MakeHandler(RemediateUserHomeDirectoryPermissions)}},
     {"WirelessDisabled", {MakeHandler(AuditWirelessDisabled), nullptr}},
+    {"X509Algorithm", {MakeHandler(AuditX509Algorithm), nullptr}},
     {"XdmcpDisabled", {MakeHandler(AuditXdmcpDisabled), MakeHandler(RemediateXdmcpDisabled)}},
 };
 } // namespace Kompli

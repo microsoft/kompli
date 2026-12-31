@@ -7,6 +7,7 @@ project(kompli-engine-tests)
 
 include(GoogleTest)
 find_package(GTest CONFIG REQUIRED)
+find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 
 # Independently check each class's copy operations and unsupported payloads
 # against its own valid C++11 translation unit before accepting failures.
@@ -147,6 +148,7 @@ set(PROCEDURES
     procedures/AuditdWatchTest.cpp
     procedures/NoShellAccountsLockedTest.cpp
     procedures/ApparmorProfileStateTest.cpp
+    procedures/CryptoPolicyTest.cpp
     procedures/DconfValueTest.cpp
     procedures/ShellTimeoutTest.cpp
     procedures/DefaultUmaskTest.cpp
@@ -161,6 +163,7 @@ set(PROCEDURES
     procedures/LoginDefsOptionTest.cpp
     procedures/UniqueGroupIdTest.cpp
     procedures/GsettingsValueTest.cpp
+    procedures/IkeProposalTest.cpp
     procedures/MountPointExistsTest.cpp
     procedures/NetworkInterfaceFlagTest.cpp
     procedures/MtaLocalOnlyTest.cpp
@@ -170,8 +173,10 @@ set(PROCEDURES
     procedures/PasswordChangeDateTest.cpp
     procedures/PasswordPolicyOptionTest.cpp
     procedures/NoUnownedFilesTest.cpp
+    procedures/ReviewEvidenceTest.cpp
     procedures/RootPathSecurityTest.cpp
     procedures/SshKeyPermissionsTest.cpp
+    procedures/SshdAlgorithmTest.cpp
     procedures/SshdOptionTest.cpp
     procedures/SshdOptionRemediationTest.cpp
     procedures/SysctlValueTest.cpp
@@ -184,6 +189,7 @@ set(PROCEDURES
     procedures/PackageInstalledTest.cpp
     procedures/SystemdConfigTest.cpp
     procedures/SystemdUnitStateTest.cpp
+    procedures/TlsAlgorithmTest.cpp
     procedures/ufwStatusTest.cpp
     procedures/ShadowFieldTest.cpp
 )
@@ -197,6 +203,7 @@ foreach(proc ${GLOBBED_PROCEDURES})
 endforeach()
 
 add_executable(kompli-engine-tests
+    AlgorithmListTest.cpp
     CliContextTest.cpp
     Base64Test.cpp
     BenchmarkInfoTest.cpp
@@ -219,8 +226,10 @@ add_executable(kompli-engine-tests
     OptionalTest.cpp
     RangesTest.cpp
     VariableResolverTest.cpp
+    parsers/CertificateAlgorithmsTest.cpp
     parsers/LoginDefsTest.cpp
     parsers/NameserverSelectionTest.cpp
+    parsers/NginxTlsTest.cpp
     RegexTest.cpp
     ResultTest.cpp
     ResultEvidenceTest.cpp
@@ -234,6 +243,7 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR}/../src/lib)
 include_directories(${CMAKE_CURRENT_BINARY_DIR}/../src/lib/procedures)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kompli-engine-tests
+    OpenSSL::Crypto
     GTest::gtest
     GTest::gtest_main
     GTest::gmock

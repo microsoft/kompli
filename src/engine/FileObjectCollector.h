@@ -30,6 +30,8 @@ struct FileCollectionPolicy
     std::size_t readRetries = 128;
 };
 
+// Read the pinned regular file, with a size bound and a stability check. The caller resolves the path.
+Result<std::string> ReadExactFile(const ContextInterface& context, const std::string& path, FileCollectionPolicy policy = {});
 Result<VariableResolution::ObjectCollection> CollectNameserverObject(const ContextInterface& context, const std::string& path, FileCollectionPolicy policy = {});
 } // namespace Kompli
 

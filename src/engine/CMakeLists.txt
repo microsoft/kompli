@@ -16,6 +16,7 @@ else()
     message(FATAL_ERROR "Lua C++ runtime is required")
 endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 
 set(PROCEDURES
     procedures/AideAttributes.cpp
@@ -25,6 +26,7 @@ set(PROCEDURES
     procedures/AuditdWatch.cpp
     procedures/PasswdGroupsExist.cpp
     procedures/ApparmorProfileState.cpp
+    procedures/CryptoPolicy.cpp
     procedures/DconfValue.cpp
     procedures/ShellTimeout.cpp
     procedures/DefaultUmask.cpp
@@ -36,6 +38,7 @@ set(PROCEDURES
     procedures/FirewallOpenPorts.cpp
     procedures/UniqueGroupId.cpp
     procedures/GsettingsValue.cpp
+    procedures/IkeProposal.cpp
     procedures/UserDotFilePermissions.cpp
     procedures/UserHomeDirectoryPermissions.cpp
     procedures/KernelModule.cpp
@@ -51,7 +54,9 @@ set(PROCEDURES
     procedures/NoWorldWritableFiles.cpp
     procedures/PasswordChangeDate.cpp
     procedures/PasswordPolicyOption.cpp
+    procedures/ReviewEvidence.cpp
     procedures/RootPathSecurity.cpp
+    procedures/SshdAlgorithm.cpp
     procedures/SshdOption.cpp
     procedures/SysctlValue.cpp
     procedures/SystemAccountShell.cpp
@@ -65,6 +70,7 @@ set(PROCEDURES
     procedures/SCE.cpp
     procedures/SystemdConfig.cpp
     procedures/SystemdUnitState.cpp
+    procedures/TlsAlgorithm.cpp
     procedures/TestingProcedures.cpp
     procedures/UfwStatus.cpp
     procedures/ShadowField.cpp
@@ -78,6 +84,7 @@ set(SCHEMAS
     procedures/AuditdWatch.schema.json
     procedures/PasswdGroupsExist.schema.json
     procedures/ApparmorProfileState.schema.json
+    procedures/CryptoPolicy.schema.json
     procedures/DconfValue.schema.json
     procedures/ShellTimeout.schema.json
     procedures/DefaultUmask.schema.json
@@ -89,6 +96,7 @@ set(SCHEMAS
     procedures/FirewallOpenPorts.schema.json
     procedures/UniqueGroupId.schema.json
     procedures/GsettingsValue.schema.json
+    procedures/IkeProposal.schema.json
     procedures/UserDotFilePermissions.schema.json
     procedures/UserHomeDirectoryPermissions.schema.json
     procedures/KernelModule.schema.json
@@ -104,7 +112,9 @@ set(SCHEMAS
     procedures/NoWorldWritableFiles.schema.json
     procedures/PasswordChangeDate.schema.json
     procedures/PasswordPolicyOption.schema.json
+    procedures/ReviewEvidence.schema.json
     procedures/RootPathSecurity.schema.json
+    procedures/SshdAlgorithm.schema.json
     procedures/SshdOption.schema.json
     procedures/SysctlValue.schema.json
     procedures/SystemAccountShell.schema.json
@@ -118,6 +128,7 @@ set(SCHEMAS
     procedures/SCE.schema.json
     procedures/SystemdConfig.schema.json
     procedures/SystemdUnitState.schema.json
+    procedures/TlsAlgorithm.schema.json
     procedures/TestingProcedures.schema.json
     procedures/UfwStatus.schema.json
     procedures/ShadowField.schema.json
@@ -175,6 +186,7 @@ add_custom_target(kompli-engine-schema
 set_property(TARGET kompli-engine-schema PROPERTY OUTPUT ComplianceEngineSchema.zip)
 
 add_library(kompli-engine STATIC
+    AlgorithmList.cpp
     AtomicFile.cpp
     Base64.cpp
     BenchmarkInfo.cpp
@@ -200,14 +212,18 @@ add_library(kompli-engine STATIC
     LuaProcedures.cpp
     NetworkTools.cpp
     PasswordEntriesIterator.cpp
+    parsers/CertificateAlgorithms.cpp
     parsers/LoginDefs.cpp
     PasswordCreditUnionEvidence.cpp
     parsers/NameserverSelection.cpp
+    parsers/NginxTls.cpp
+    parsers/Swanctl.cpp
     Pattern.cpp
     Procedure.cpp
     ProcedureMap.cpp
     Result.cpp
     ResultEvidence.cpp
+    SshdConfig.cpp
     StringTools.cpp
     SystemdCatConfig.cpp
     Telemetry.cpp
@@ -223,6 +239,7 @@ target_link_libraries(kompli-engine PRIVATE
     logging
     commonutils
     parsonlib
+    OpenSSL::Crypto
     ${LUA_CPP_TARGET}
     )
 

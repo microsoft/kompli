@@ -357,14 +357,28 @@ TEST(BenchmarkFormatterTest, NotApplicableEntryIsLabelled)
     ASSERT_TRUE(formatterResult.HasValue());
     auto& formatter = formatterResult.Value();
     auto entry = MakeResource("4.1", "4.1 Rule", "Rule");
-    ASSERT_FALSE(formatter.AddEntry(entry, Status::NotApplicable, "[]", {}, Action::Audit).HasValue());
-    auto result = std::move(formatter).Finish(Status::Compliant);
+    Kompli::IndicatorsTree evidence;
+    evidence.Push(entry.ruleName);
+    evidence.Push("SshdAlgorithm");
+    const auto status = evidence.NotApplicable("No applicable service");
+    evidence.Back().status = status;
+    evidence.Pop();
+    const auto payload = Kompli::JsonFormatter().Format(evidence);
+    ASSERT_TRUE(payload.HasValue());
+    ASSERT_FALSE(formatter.AddEntry(entry, status, payload.Value(), {}, Action::Audit).HasValue());
+    auto result = std::move(formatter).Finish(status);
     ASSERT_TRUE(result.HasValue());
 
     ParsedJson doc(result.Value());
     JSON_Array* rules = json_object_get_array(doc.object, "rules");
     JSON_Object* rule = json_array_get_object(rules, 0);
     EXPECT_STREQ(json_object_get_string(rule, "status"), "NotApplicable");
+    const auto* procedure = json_array_get_object(json_object_get_array(rule, "indicators"), 0);
+    ASSERT_NE(nullptr, procedure);
+    EXPECT_STREQ("NotApplicable", json_object_get_string(procedure, "status"));
+    const auto* message = json_array_get_object(json_object_get_array(procedure, "indicators"), 0);
+    ASSERT_NE(nullptr, message);
+    EXPECT_STREQ("NotApplicable", json_object_get_string(message, "status"));
 }
 
 TEST(BenchmarkFormatterTest, SkippedEntryIsLabelledAndCarriesNoAction)
