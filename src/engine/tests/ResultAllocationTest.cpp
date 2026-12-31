@@ -295,27 +295,26 @@ TEST(ResultAllocationTest, CodeOnlyErrorAndResultSuccessAndMovesNeverAllocate)
     EXPECT_TRUE(allStatesCorrect);
 }
 
-TEST(ResultAllocationTest, VoidCopyAssignmentFromMovedFromSourceNeverAllocatesOrThrows)
+TEST(ResultAllocationTest, VoidCopyAssignmentReinitializesMovedFromDestinationWithoutAllocating)
 {
-    Result<void> success = Result<void>::Success();
-    Result<void> movedFromSuccess(std::move(success));
-
     Result<void> destination = Error(std::string(256, char(100)), 27);
+    Result<void> moved(std::move(destination));
+    ASSERT_EQ(27, moved.Error().code);
+
+    const Result<void> success = Result<void>::Success();
     FaultOutcome outcome = RunUnderFault([&]() { destination = success; });
     EXPECT_FALSE(outcome.caught);
     EXPECT_EQ(0u, outcome.attempts);
-    EXPECT_FALSE(destination.HasValue());
-    EXPECT_THROW(destination.Error(), std::logic_error);
+    EXPECT_TRUE(destination.HasValue());
 
-    Result<void> failure = Error("failure", 41);
-    movedFromSuccess = std::move(failure);
-    ASSERT_EQ(41, movedFromSuccess.Error().code);
-    destination = Result<void>::Success();
+    moved = std::move(destination);
+    ASSERT_TRUE(moved.HasValue());
+    const Result<void> failure = Error(41);
     outcome = RunUnderFault([&]() { destination = failure; });
     EXPECT_FALSE(outcome.caught);
     EXPECT_EQ(0u, outcome.attempts);
     EXPECT_FALSE(destination.HasValue());
-    EXPECT_THROW(destination.Error(), std::logic_error);
+    EXPECT_EQ(41, destination.Error().code);
 }
 
 // Construct-then-commit for Result<std::string> and Optional<std::string>.

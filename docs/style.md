@@ -204,13 +204,9 @@ Apart from that there are style rules that can't be expressed in clang-format bu
   - `Result<T>`/`Optional<T>` construct their payload before committing any
     tag or pointer change, so a throwing constructor never leaves a half-set
     object;
-  - after a whole-object move, `Result<T>`, `Result<void>` and `Variant` enter
-    a diagnosed moved-from state: state queries (`HasValue()`, `operator bool`,
-    `Variant::Is<T>()`) report false/no-value, and value-producing accessors
-    (`Value()`, `Error()`, `Variant::Get<T>()`/`As<T>()`) throw
-    `std::logic_error` instead of reading retired state; destroying or
-    reassigning a moved-from wrapper stays safe. `Optional<T>` instead treats
-    moved-from as its ordinary empty state.
+  - after a move, the source is valid but its state is unspecified. Only
+    destroy it or assign a new value to it. Do not query, copy, or move from
+    it again before reassignment. This rule applies to tests too;
   - use `Result<void>` for an operation that can fail but returns nothing on
     success, instead of `Optional<Error>` or a bare boolean.
   - check `HasValue()` or use contextual boolean conversion before accessing

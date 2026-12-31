@@ -676,41 +676,6 @@ TEST(VariantTest, CrossAlternativeMoveReplacesExactlyOnce)
     EXPECT_EQ(state.constructed, state.destroyed);
 }
 
-TEST(VariantTest, MovedFromSourceAssignedIntoLiveDestinationSameAlternativeDestroysOnce)
-{
-    Counters state;
-    {
-        Tracked seed(state, 1);
-        Tracked other(state, 2);
-        Observable source(InPlaceType<Tracked>{}, seed);
-        Observable moved(std::move(source));
-
-        Observable destination(InPlaceType<Tracked>{}, other);
-        const int beforeAssignment = state.destroyed;
-        destination = std::move(source);
-        EXPECT_EQ(beforeAssignment + 1, state.destroyed);
-    }
-    EXPECT_EQ(0, state.alive);
-    EXPECT_EQ(state.constructed, state.destroyed);
-}
-
-TEST(VariantTest, MovedFromSourceAssignedIntoLiveDestinationDifferentAlternativeDestroysOnce)
-{
-    Counters state;
-    {
-        Observable source(InPlaceType<int>{}, 11);
-        Observable moved(std::move(source));
-
-        Tracked seed(state, 3);
-        Observable destination(InPlaceType<Tracked>{}, seed);
-        const int beforeAssignment = state.destroyed;
-        destination = std::move(source);
-        EXPECT_EQ(beforeAssignment + 1, state.destroyed);
-    }
-    EXPECT_EQ(0, state.alive);
-    EXPECT_EQ(state.constructed, state.destroyed);
-}
-
 TEST(VariantTest, LiveSourceAssignedIntoMovedFromDestinationReinitializes)
 {
     Counters state;
