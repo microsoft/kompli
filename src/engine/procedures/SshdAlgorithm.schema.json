@@ -1,0 +1,99 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "audit": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "SshHostKeyAlgorithm"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "SshHostKeyAlgorithm": {
+              "type": "object",
+              "required": [
+                "operation",
+                "values"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "operation": {
+                  "type": "string",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((all_in|any_in|none_in))$|(^(all_in|any_in|none_in)$))"
+                },
+                "values": {
+                  "type": "string",
+                  "description": "Comma-separated public key type identifiers"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "SshdAlgorithm"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "SshdAlgorithm": {
+              "type": "object",
+              "required": [
+                "option",
+                "operation",
+                "values"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "option": {
+                  "type": "string",
+                  "description": "One server algorithm list or key-exchange switch, as printed by sshd -T",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((kexalgorithms|gssapikeyexchange|gssapikexalgorithms|hostkeyalgorithms|pubkeyacceptedalgorithms|hostbasedacceptedalgorithms|casignaturealgorithms))$|(^(kexalgorithms|gssapikeyexchange|gssapikexalgorithms|hostkeyalgorithms|pubkeyacceptedalgorithms|hostbasedacceptedalgorithms|casignaturealgorithms)$))"
+                },
+                "operation": {
+                  "type": "string",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((all_in|any_in|none_in))$|(^(all_in|any_in|none_in)$))"
+                },
+                "values": {
+                  "type": "string",
+                  "description": "Comma-separated algorithm identifiers"
+                },
+                "conditional": {
+                  "type": "string",
+                  "description": "Check explicit Match overrides instead of the global setting"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "SshdStartup"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "SshdStartup": {
+              "type": "object",
+              "required": [
+                "unit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "unit": {
+                  "type": "string",
+                  "description": "Standard systemd service whose startup must agree with the default sshd configuration",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((ssh|sshd)\\.service)$|(^(ssh|sshd)\\.service$))"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "remediation": {
+      "anyOf": []
+    }
+  }
+}

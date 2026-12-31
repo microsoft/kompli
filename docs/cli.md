@@ -342,3 +342,103 @@ rule is parsed.
 
 `BenchmarkIO::Resource` retains `id` verbatim for plan generation and
 execution.
+
+## Post-quantum cryptography (PQC)
+
+The standalone CLI ships two **audit-only** profiles for Ubuntu 24.04 and
+RHEL 9.x. They are kompli interpretations of the
+[December 30, 2026 USG statement](https://www.nist.gov/news-events/news/2026/12/usg-follow-joint-statement-post-quantum-cryptography)
+and the [NIST transition tables](https://csrc.nist.gov/projects/crypto-transitions/timelines),
+not a NIST certification or a national-security-system policy.
+
+| Profile | What the result means |
+|---|---|
+| `pqc-transition` | The reviewed configuration excludes the targeted alternatives, or a required owner review is current. A better option listed first does not excuse a prohibited fallback. |
+| `pqc-readiness` | Separately checks for configured ML-KEM key establishment and ML-DSA or SLH-DSA certificate keys. It does not establish exclusive use or observed negotiation. |
+
+For example, a standard SSH service offering both `mlkem768x25519-sha256` and
+`curve25519-sha256` passes `PQC.SSH.READY` but fails `PQC.SSH.03`. An
+interim P-384-only list has the opposite result. P-384 and P-521 are
+exceptions to the statement's prime-field EC priority, not PQC. The
+transition profile is deliberately stricter than a migration schedule:
+compensating controls and allowed archival verification are not evidence
+that an algorithm has been disabled for new use.
+
+### Run a profile
+
+To build from source and try both profiles together, follow the
+[Ubuntu 24.04 VM walkthrough](pqc-ubuntu-vm.md).
+
+Use the file matching the host. From a private report directory:
+
+```bash
+umask 077
+target=ubuntu-24.04                # or rhel-9
+profile=pqc-transition             # or pqc-readiness
+definition=/etc/kompli/definitions/$profile-$target.benchmark.json
+plan=/etc/kompli/plans/$profile.json
+kompli list "$definition" &&
+sudo kompli plan --pin=exact -o "$plan" "$definition" &&
+sudo kompli run "$plan" > "$profile-result.json" &&
+kompli render -f nested-list "$profile-result.json"
+```
+
+`cmake --build build --target kompli` generates all four definitions in
+`build/definitions/` from the [shared policy](../src/kompli/benchmarks/pqc/generate.py).
+The CLI install places them under `/etc/kompli/definitions/` and creates
+the private plans directory. For an uninstalled build, stage the reviewed
+definitions as root-owned regular files (0644) in a root-owned directory
+(0755) and create `/etc/kompli/plans/` with mode 0700. Do not run a plan
+from an untrusted checkout. The definitions require the corresponding
+kompli build, but no network, Python runtime, kompli daemon or Azure connection.
+`--pin=exact` pins the content version, not its authenticity.
+
+### Coverage and limitations
+
+| Rules | Evidence |
+|---|---|
+| `PQC.SSH.*`, `PQC.KEY.*` | Standard `/usr/sbin/sshd -T` server configuration, explicit `Match` overrides and includes. Key exchange checks include the separate GSSAPI list when enabled. The profile requires a standard `ssh.service` (Ubuntu) or `sshd.service` (RHEL) startup; local unit overrides, custom options, missing systemd evidence and unresolved relative lists require review. Public sidecars and certificates are inventoried by type, not proof of a matching private key or actual use. |
+| `PQC.IKE.*` | strongSwan `swanctl.conf` in `/etc/swanctl/` or `/etc/strongswan/swanctl/`. Checks IKE and child ESP/AH proposals, including fallbacks, additional exchanges and inherited sections. IKE groups 22/23/24 are `modp1024s160`, `modp2048s224`, `modp2048s256`, not `modp2048`. Key-exchange components are assessed separately; readiness reports presence anywhere in IKE proposals. Implicit defaults, unresolved includes, symlinked inputs and signs of legacy `ipsec.conf` deployments require review. |
+| `PQC.POLICY.*` | Explicit OpenSSL system defaults reached through `openssl_conf`, `ssl_conf` and `system_default`, including literal absolute file includes. Directory includes, provider defaults and ambiguous lists require review. RHEL also checks expanded global and scoped `group`/`sign` lists in `/etc/crypto-policies/state/CURRENT.pol`. Generic ECDSA hashes do not establish the permitted curves. |
+| `PQC.TLS.*` | nginx HTTP TLS virtual servers from `/etc/nginx/nginx.conf`, including inherited groups, signature lists, `ssl_ecdh_curve` and `ssl_conf_command` overrides. Custom `ssl_dhparam` or `DHParameters` files are flagged separately because their groups cannot be established by name. Configured groups do not prove protocol compatibility. |
+| `PQC.X509.*` | Checks leaf keys and signatures for nginx public certificate bindings. An issuer key requires a validating signature from the supplied chain. If a trust anchor is omitted, the signature can still identify an unambiguous signing family, never an ECDSA curve. Mixed or unsupported PEM inputs require review. This does not validate PKI trust; do not add a root to a served chain just for the audit. |
+| `PQC.REVIEW.01`, `PQC.REVIEW.02` | Owner evidence for pairing-based cryptography and for remaining dependencies, respectively. Include other VPN stacks (including Libreswan), application libraries, clients, external TLS termination, containers, firmware, code signing, authentication, trust roots, custom service instances and policy opt-outs. |
+
+Review high-value or exposed systems, long-lived sensitive data and hard-to-replace
+trust infrastructure first. Confirm patching and credential renewal separately.
+Address DSA, deprecated DH groups and pairing schemes immediately; accelerate
+migration from prime-field curves other than P-384/P-521. This benchmark
+does not change algorithms, restart services, rotate keys or probe peers.
+Each rule answers only the stated question. For example, excluding DSA
+does not validate EC choices, RSA key sizes or signature hashes. Run the
+whole transition profile rather than treating one priority tier as a baseline.
+
+### Owner evidence and result handling
+
+Both reviews default to `unreviewed` and are **NonCompliant** until supported
+by evidence. Set `OUTCOME` to `present` for a known exposure or `clear` only
+after a scoped review rules it out. Supply a non-sensitive ticket or inventory
+reference and an inclusive UTC expiry date. For example, add these options
+to `kompli plan` for a completed pairing review (substitute real values):
+
+```text
+--param=PQC.REVIEW.01.OUTCOME=clear
+--param=PQC.REVIEW.01.REFERENCE=inventory-123
+--param=PQC.REVIEW.01.EXPIRES=2027-03-31
+```
+
+Record `PQC.REVIEW.02` independently. These are attestations, not machine
+detections. Parameters are echoed in the report; never enter credentials,
+key material or confidential inventory data. A review cannot override a
+failed automatic check.
+
+Inspect the exit code **and** the result JSON. A zero exit means evaluation
+completed, not that the profile passed. `NonCompliant` can mean a listed
+algorithm was present or evidence was incomplete (for example an implicit
+default or unknown name); use the indicators to distinguish them.
+`NotApplicable` means the scoped service or role was absent and propagates
+to the overall result unless another rule fails. `Skipped` means the plan
+omitted the rule. A collection error aborts by default. `--continue-on-error`
+can produce a partial report and exit 1; verify the expected rule IDs before
+using a report. Passing the scoped rules is not a guarantee about every
+application or live connection on the host.

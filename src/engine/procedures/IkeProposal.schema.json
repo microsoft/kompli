@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "audit": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "IkeProposal"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "IkeProposal": {
+              "type": "object",
+              "required": [
+                "scope",
+                "operation",
+                "values"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "description": "Select strongSwan swanctl IKE or child (ESP/AH) proposals.",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((ike|child))$|(^(ike|child)$))"
+                },
+                "operation": {
+                  "type": "string",
+                  "description": "Compare all, any or none of the configured key-exchange groups against values.",
+                  "pattern": "(^\\$[a-zA-Z0-9_]+:((all_in|any_in|none_in))$|(^(all_in|any_in|none_in)$))"
+                },
+                "values": {
+                  "type": "string",
+                  "description": "Comma-separated canonical swanctl group names. Use curve25519, curve448 and none for their aliases."
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "remediation": {
+      "anyOf": []
+    }
+  }
+}

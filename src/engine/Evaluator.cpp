@@ -516,7 +516,7 @@ Optional<Error> JsonFormatter::FormatNode(const IndicatorsTree::Node& node, json
             return Error("Failed to set JSON object string", ENOMEM);
         }
 
-        if (JSONSuccess != json_object_set_string(object, "status", child->status == Status::Compliant ? "Compliant" : "NonCompliant"))
+        if (JSONSuccess != json_object_set_string(object, "status", std::to_string(child->status).c_str()))
         {
             json_value_free(value);
             return Error("Failed to set JSON object string", ENOMEM);
@@ -568,7 +568,7 @@ Optional<Error> JsonFormatter::FormatNode(const IndicatorsTree::Node& node, json
             return Error("Failed to set JSON object string", ENOMEM);
         }
 
-        if (JSONSuccess != json_object_set_string(object, "status", indicator.status == Status::Compliant ? "Compliant" : "NonCompliant"))
+        if (JSONSuccess != json_object_set_string(object, "status", std::to_string(indicator.status).c_str()))
         {
             json_value_free(value);
             return Error("Failed to set JSON object string", ENOMEM);

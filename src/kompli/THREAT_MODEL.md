@@ -23,6 +23,16 @@ that is the engine's job. Therefore the file-integrity checks below are the
 **sole barrier** between a tampered definition file and arbitrary root code
 execution. Treat any regression in these checks as a security regression.
 
+The bundled [PQC profiles](../../docs/cli.md#post-quantum-cryptography-pqc)
+are trusted definitions, not an exception to the input checks. Their
+configuration readers treat application settings and includes as data.
+They do not execute nginx, start VPN connections or invoke shell fragments
+from a configuration file. SSH checks use `sshd -T` and query only the
+standard systemd service names. Certificate checks inspect configured public
+files, not the private key directives. Protect reports as inventory data:
+owner review references are copied into the results, and the CLI does not
+authenticate or retrieve the referenced evidence.
+
 ## Input parser
 
 The parser (`BenchmarkDefinition`) is strict:

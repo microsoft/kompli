@@ -7,6 +7,10 @@ kompli is a Linux security compliance engine for evaluating and remediating syst
 
 See the [glossary](docs/glossary.md) for project and interface terminology.
 
+The standalone CLI includes [post-quantum migration and readiness benchmarks](docs/cli.md#post-quantum-cryptography-pqc)
+for Ubuntu 24.04 and RHEL 9.x. These are read-only configuration audits, not
+proof of system-wide PQC protection. [Try both profiles in an Ubuntu 24.04 VM](docs/pqc-ubuntu-vm.md).
+
 ## History
 
 This codebase originates from **Azure OSConfig** — a modular security configuration stack for Linux Edge devices developed by Microsoft, supporting multi-authority device management over Azure IoT Hub and local management. OSConfig consisted of a platform daemon, a PnP/MC adapter layer, and a set of management modules (CommandRunner, SecurityBaseline, DeviceInfo, Networking, Firewall, and others).

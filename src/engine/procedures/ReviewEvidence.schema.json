@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "audit": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "ReviewExpiry"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "ReviewExpiry": {
+              "type": "object",
+              "required": [
+                "date"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "description": "Last valid UTC date (YYYY-MM-DD), empty if no review was supplied"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "ReviewField"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "ReviewField": {
+              "type": "object",
+              "required": [
+                "name",
+                "value",
+                "pattern"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Name of the attested field for diagnostics"
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Field supplied by the reviewer"
+                },
+                "pattern": {
+                  "type": "string",
+                  "description": "Pattern the entire field must match"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "remediation": {
+      "anyOf": []
+    }
+  }
+}

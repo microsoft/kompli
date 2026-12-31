@@ -55,6 +55,11 @@ target_link_libraries(${target_name}
 include(GNUInstallDirs)
 install(TARGETS ${target_name} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(pqc_dir "${CMAKE_BINARY_DIR}/definitions")
+add_subdirectory(benchmarks/pqc)
+add_dependencies(${target_name} kompli-pqc-definitions)
+
 if (BUILD_TESTS)
     add_subdirectory(tests)
 endif()

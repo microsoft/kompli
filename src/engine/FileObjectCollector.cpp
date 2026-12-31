@@ -194,13 +194,13 @@ Result<VariableResolution::ObjectCollection> ProjectNameservers(const Nameserver
 }
 } // namespace
 
-Result<VariableResolution::ObjectCollection> CollectNameserverObject(const ContextInterface& context, const std::string& path, FileCollectionPolicy policy)
+Result<std::string> ReadExactFile(const ContextInterface& context, const std::string& path, FileCollectionPolicy policy)
 {
     if (path.empty() || path.front() != '/' || path.find('\0') != std::string::npos)
     {
         return Error("A NUL-free absolute path is required", EINVAL);
     }
-    if (policy.contentBytes == 0 || policy.occurrences == 0 || policy.captureBytes == 0 || policy.capturedBytes == 0 || policy.values == 0 || policy.readRetries == 0)
+    if (policy.contentBytes == 0 || policy.readRetries == 0)
     {
         return Error("Exact file limits must be positive", EINVAL);
     }
@@ -215,66 +215,80 @@ Result<VariableResolution::ObjectCollection> CollectNameserverObject(const Conte
         default:
             return Error("Invalid root symlink policy", EINVAL);
     }
+    // O_PATH pins the target without opening it for I/O, so nonregular targets
+    // (e.g. blocking FIFOs or devices with open side effects) can be rejected first.
+    const int pathDescriptor = context.OpenExistingFile(path.c_str(), pathFlags);
+    if (pathDescriptor < 0)
+    {
+        return Error("Failed to open exact file path", errno == 0 ? EIO : errno);
+    }
+    Descriptor pinned(pathDescriptor, context);
+
+    struct stat pathMetadata = {};
+    if (context.StatFileDescriptor(pinned.Get(), &pathMetadata) != 0)
+    {
+        return Error("Failed to inspect exact file path", errno == 0 ? EIO : errno);
+    }
+    if (S_ISLNK(pathMetadata.st_mode))
+    {
+        return Error("Exact file symlink is not allowed", ELOOP);
+    }
+    if (!S_ISREG(pathMetadata.st_mode))
+    {
+        return Error("Exact file target is not a regular file", EINVAL);
+    }
+
+    // Open the validated inode through its pinned descriptor, not the original path:
+    // replacing that path or retargeting its symlink must not switch the file read.
+    // Verify identity below; this does not guarantee an atomic content snapshot.
+    const std::string descriptorPath = "/proc/self/fd/" + std::to_string(pinned.Get());
+    const int dataDescriptor = context.OpenExistingFile(descriptorPath.c_str(), O_RDONLY | O_CLOEXEC);
+    if (dataDescriptor < 0)
+    {
+        return Error("Failed to open pinned exact file", (errno == 0 || errno == ENOENT) ? EIO : errno);
+    }
+    Descriptor data(dataDescriptor, context);
+
+    struct stat dataMetadata = {};
+    if (context.StatFileDescriptor(data.Get(), &dataMetadata) != 0)
+    {
+        return Error("Failed to inspect pinned exact file", errno == 0 ? EIO : errno);
+    }
+    if (!SameIdentity(pathMetadata, dataMetadata))
+    {
+        return Error("Pinned exact file identity changed", EAGAIN);
+    }
+
+    auto content = ReadCompleteFile(data.Get(), dataMetadata, policy, context);
+    if (!content.HasValue())
+    {
+        return content.Error();
+    }
+    const auto dataClosed = data.Close();
+    if (!dataClosed.HasValue())
+    {
+        return dataClosed.Error();
+    }
+    const auto pathClosed = pinned.Close();
+    if (!pathClosed.HasValue())
+    {
+        return pathClosed.Error();
+    }
+    return content;
+}
+
+Result<VariableResolution::ObjectCollection> CollectNameserverObject(const ContextInterface& context, const std::string& path, FileCollectionPolicy policy)
+{
+    if (policy.occurrences == 0 || policy.captureBytes == 0 || policy.capturedBytes == 0 || policy.values == 0)
+    {
+        return Error("Exact file limits must be positive", EINVAL);
+    }
     try
     {
-        // O_PATH pins the target without opening it for I/O, so nonregular targets
-        // (e.g. blocking FIFOs or devices with open side effects) can be rejected first.
-        const int pathDescriptor = context.OpenExistingFile(path.c_str(), pathFlags);
-        if (pathDescriptor < 0)
-        {
-            return Error("Failed to open exact file path", errno == 0 ? EIO : errno);
-        }
-        Descriptor pinned(pathDescriptor, context);
-
-        struct stat pathMetadata = {};
-        if (context.StatFileDescriptor(pinned.Get(), &pathMetadata) != 0)
-        {
-            return Error("Failed to inspect exact file path", errno == 0 ? EIO : errno);
-        }
-        if (S_ISLNK(pathMetadata.st_mode))
-        {
-            return Error("Exact file symlink is not allowed", ELOOP);
-        }
-        if (!S_ISREG(pathMetadata.st_mode))
-        {
-            return Error("Exact file target is not a regular file", EINVAL);
-        }
-
-        // Open the validated inode through its pinned descriptor, not the original path:
-        // replacing that path or retargeting its symlink must not switch the file read.
-        // Verify identity below; this does not guarantee an atomic content snapshot.
-        const std::string descriptorPath = "/proc/self/fd/" + std::to_string(pinned.Get());
-        const int dataDescriptor = context.OpenExistingFile(descriptorPath.c_str(), O_RDONLY | O_CLOEXEC);
-        if (dataDescriptor < 0)
-        {
-            return Error("Failed to open pinned exact file", errno == 0 ? EIO : errno);
-        }
-        Descriptor data(dataDescriptor, context);
-
-        struct stat dataMetadata = {};
-        if (context.StatFileDescriptor(data.Get(), &dataMetadata) != 0)
-        {
-            return Error("Failed to inspect pinned exact file", errno == 0 ? EIO : errno);
-        }
-        if (!SameIdentity(pathMetadata, dataMetadata))
-        {
-            return Error("Pinned exact file identity changed", EAGAIN);
-        }
-
-        auto content = ReadCompleteFile(data.Get(), dataMetadata, policy, context);
+        auto content = ReadExactFile(context, path, policy);
         if (!content.HasValue())
         {
             return content.Error();
-        }
-        const auto dataClosed = data.Close();
-        if (!dataClosed.HasValue())
-        {
-            return dataClosed.Error();
-        }
-        const auto pathClosed = pinned.Close();
-        if (!pathClosed.HasValue())
-        {
-            return pathClosed.Error();
         }
 
         NameserverSelection::Limits selectionLimits;

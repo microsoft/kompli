@@ -12,6 +12,7 @@
 #include <AuditdWatch.h>
 #include <BenchmarkSettings.h>
 #include <CommandOutputMatch.h>
+#include <CryptoPolicy.h>
 #include <DconfValue.h>
 #include <DefaultUmask.h>
 #include <FileExists.h>
@@ -22,6 +23,7 @@
 #include <FirewallOpenPorts.h>
 #include <FirewalldZoneTargets.h>
 #include <GsettingsValue.h>
+#include <IkeProposal.h>
 #include <KernelModule.h>
 #include <LogFilePermissions.h>
 #include <LoginDefsOption.h>
@@ -38,17 +40,20 @@
 #include <PasswdGroupsExist.h>
 #include <PasswordChangeDate.h>
 #include <PasswordPolicyOption.h>
+#include <ReviewEvidence.h>
 #include <RootPathSecurity.h>
 #include <SCE.h>
 #include <ShadowField.h>
 #include <ShellTimeout.h>
 #include <SshKeyPermissions.h>
+#include <SshdAlgorithm.h>
 #include <SshdOption.h>
 #include <SysctlValue.h>
 #include <SystemAccountShell.h>
 #include <SystemdConfig.h>
 #include <SystemdUnitState.h>
 #include <TestingProcedures.h>
+#include <TlsAlgorithm.h>
 #include <UfwStatus.h>
 #include <UniqueGroupId.h>
 #include <UniqueUserId.h>
@@ -370,6 +375,16 @@ struct Bindings<CommandOutputMatchParams>
     static constexpr auto members = std::make_tuple(&T::command, &T::awk, &T::pattern, &T::type);
 };
 
+// Defines the bindings for the CryptoPolicyParams structure.
+template <>
+struct Bindings<CryptoPolicyParams>
+{
+    using T = CryptoPolicyParams;
+    static constexpr size_t size = 5;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::format, &T::path, &T::option, &T::operation, &T::values);
+};
+
 // Defines the bindings for the DconfValueParams structure.
 template <>
 struct Bindings<DconfValueParams>
@@ -448,6 +463,16 @@ struct Bindings<GsettingsValueParams>
     static constexpr size_t size = 5;
     static const char* names[];
     static constexpr auto members = std::make_tuple(&T::schema, &T::key, &T::keyType, &T::operation, &T::value);
+};
+
+// Defines the bindings for the IkeProposalParams structure.
+template <>
+struct Bindings<IkeProposalParams>
+{
+    using T = IkeProposalParams;
+    static constexpr size_t size = 3;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::scope, &T::operation, &T::values);
 };
 
 // Defines the bindings for the KernelModuleUnavailableParams structure.
@@ -560,6 +585,26 @@ struct Bindings<PasswordPolicyOptionParams>
     static constexpr auto members = std::make_tuple(&T::policy, &T::option, &T::value, &T::integratePam, &T::syncHistoryConfig);
 };
 
+// Defines the bindings for the ReviewFieldParams structure.
+template <>
+struct Bindings<ReviewFieldParams>
+{
+    using T = ReviewFieldParams;
+    static constexpr size_t size = 3;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::name, &T::value, &T::pattern);
+};
+
+// Defines the bindings for the ReviewExpiryParams structure.
+template <>
+struct Bindings<ReviewExpiryParams>
+{
+    using T = ReviewExpiryParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::date);
+};
+
 // Defines the bindings for the SCEParams structure.
 template <>
 struct Bindings<SCEParams>
@@ -588,6 +633,36 @@ struct Bindings<SshKeyPermissionsParams>
     static constexpr size_t size = 1;
     static const char* names[];
     static constexpr auto members = std::make_tuple(&T::type);
+};
+
+// Defines the bindings for the SshdAlgorithmParams structure.
+template <>
+struct Bindings<SshdAlgorithmParams>
+{
+    using T = SshdAlgorithmParams;
+    static constexpr size_t size = 4;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::option, &T::operation, &T::values, &T::conditional);
+};
+
+// Defines the bindings for the SshHostKeyAlgorithmParams structure.
+template <>
+struct Bindings<SshHostKeyAlgorithmParams>
+{
+    using T = SshHostKeyAlgorithmParams;
+    static constexpr size_t size = 2;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::operation, &T::values);
+};
+
+// Defines the bindings for the SshdStartupParams structure.
+template <>
+struct Bindings<SshdStartupParams>
+{
+    using T = SshdStartupParams;
+    static constexpr size_t size = 1;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::unit);
 };
 
 // Defines the bindings for the SshdOptionParams structure.
@@ -658,6 +733,26 @@ struct Bindings<TestingProcedureGetParamValuesParams>
     static constexpr size_t size = 3;
     static const char* names[];
     static constexpr auto members = std::make_tuple(&T::KEY1, &T::KEY2, &T::KEY3);
+};
+
+// Defines the bindings for the NginxTlsOptionParams structure.
+template <>
+struct Bindings<NginxTlsOptionParams>
+{
+    using T = NginxTlsOptionParams;
+    static constexpr size_t size = 3;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::option, &T::operation, &T::values);
+};
+
+// Defines the bindings for the X509AlgorithmParams structure.
+template <>
+struct Bindings<X509AlgorithmParams>
+{
+    using T = X509AlgorithmParams;
+    static constexpr size_t size = 3;
+    static const char* names[];
+    static constexpr auto members = std::make_tuple(&T::field, &T::operation, &T::values);
 };
 
 // Defines the bindings for the UfwStatusParams structure.

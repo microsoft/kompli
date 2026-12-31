@@ -6,6 +6,7 @@
 #include <AtomicFile.h>
 #include <ProcedureMap.h> // Adds std::to_string() for enum classes
 #include <ScopeGuard.h>
+#include <SshdConfig.h>
 #include <SshdOption.h>
 #include <TypedComparison.h>
 #include <cerrno>
@@ -15,7 +16,6 @@
 #include <fnmatch.h>
 #include <fts.h>
 #include <functional>
-#include <glob.h>
 #include <memory>
 #include <regex>
 #include <set>
@@ -535,18 +535,6 @@ Result<Status> AuditSshdOption(const SshdOptionParams& params, IndicatorsTree& i
 
 namespace
 {
-struct GlobMatches
-{
-    glob_t value{};
-    GlobMatches() = default;
-    GlobMatches(const GlobMatches&) = delete;
-    GlobMatches& operator=(const GlobMatches&) = delete;
-    ~GlobMatches()
-    {
-        globfree(&value);
-    }
-};
-
 Result<bool> CheckSshdSources(const std::string& path, ContextInterface& context, std::map<std::string, AtomicFileSnapshot>& sources, std::set<std::string>& active)
 {
     if (active.count(path))
@@ -592,36 +580,10 @@ Result<bool> CheckSshdSources(const std::string& path, ContextInterface& context
         {
             return Error("SSH Include requires a path; no changes made", EINVAL);
         }
-        std::istringstream words(line.substr(arguments));
-        std::string pattern;
-        while (words >> pattern)
-        {
-            if (pattern.find_first_of("'\"\\") != std::string::npos)
-            {
-                return Error("Quoted SSH Include paths require review; no changes made", ENOTSUP);
-            }
-            if (pattern.front() != '/')
-            {
-                pattern = "/etc/ssh/" + pattern;
-            }
-            pattern = context.GetSpecialFilePath(pattern);
-            GlobMatches matches;
-            // Like sshd, a missing Include directory matches nothing; other read errors abort.
-            const auto code = glob(
-                pattern.c_str(), 0, [](const char*, int error) { return (error == ENOENT || error == ENOTDIR) ? 0 : 1; }, &matches.value);
-            if (code != 0 && code != GLOB_NOMATCH)
-            {
-                return Error("Cannot enumerate SSH Include: " + pattern, EIO);
-            }
-            for (size_t i = 0; i < matches.value.gl_pathc; ++i)
-            {
-                auto checked = CheckSshdSources(matches.value.gl_pathv[i], context, sources, active);
-                if (!checked.HasValue())
-                {
-                    return checked.Error();
-                }
-            }
-        }
+        const auto included = ForEachSshdInclude(line.substr(arguments), context,
+            [&](const std::string& include) { return CheckSshdSources(include, context, sources, active); });
+        if (!included.HasValue())
+            return included.Error();
     }
     active.erase(path);
     return true;
@@ -727,41 +689,9 @@ Result<bool> VerifyRunningSshd(const std::string& service, ContextInterface& con
 
 Result<std::string> SshdReloadService(ContextInterface& context)
 {
-    for (const auto& file : {"/etc/default/ssh", "/etc/sysconfig/sshd"})
-    {
-        const auto path = context.GetSpecialFilePath(file);
-        struct stat metadata;
-        if (lstat(path.c_str(), &metadata) != 0)
-        {
-            if (errno == ENOENT)
-            {
-                continue;
-            }
-            return Error("Cannot inspect SSH environment file: " + path, errno);
-        }
-        auto contents = context.GetFileContents(path);
-        if (!contents.HasValue())
-        {
-            return contents.Error();
-        }
-        std::istringstream lines(contents.Value());
-        std::string line;
-        while (std::getline(lines, line))
-        {
-            line = TrimWhiteSpaces(line.substr(0, line.find('#')));
-            if (line.find("SSHD_OPTS") == std::string::npos && line.find("OPTIONS") == std::string::npos)
-            {
-                continue;
-            }
-            const auto equals = line.find('=');
-            const auto name = TrimWhiteSpaces(line.substr(0, equals));
-            const auto value = equals == std::string::npos ? line : TrimWhiteSpaces(line.substr(equals + 1));
-            if ((name != "SSHD_OPTS" && name != "OPTIONS") || (value != "" && value != "\"\"" && value != "''"))
-            {
-                return Error("Custom SSH startup options require review; no changes made", ENOTSUP);
-            }
-        }
-    }
+    const auto environment = CheckSshdEnvironment(context);
+    if (!environment.HasValue())
+        return environment.Error();
     for (const std::string service : {"sshd.service", "ssh.service"})
     {
         auto state = context.ExecuteCommand("systemctl show " + service + " --property=LoadState --property=ActiveState");
@@ -778,13 +708,10 @@ Result<std::string> SshdReloadService(ContextInterface& context)
         {
             return startup.Error();
         }
-        const std::string argvPrefix = "argv[]=";
-        const auto marker = startup.Value().find(argvPrefix);
-        if (marker == std::string::npos)
-            return Error("Missing SSH service startup arguments; no changes made", ENOTSUP);
-        const auto argvStart = marker + argvPrefix.size();
-        const auto argv = TrimWhiteSpaces(startup.Value().substr(argvStart, startup.Value().find(';', argvStart) - argvStart));
-        if (startup.Value().find("path=/usr/sbin/sshd ;") == std::string::npos || argv != "/usr/sbin/sshd -D")
+        const auto argv = SshdStartArguments(startup.Value());
+        if (!argv.HasValue())
+            return argv.Error();
+        if (argv.Value() != "/usr/sbin/sshd -D")
         {
             return Error("Nonstandard SSH service startup requires review; no changes made", ENOTSUP);
         }
