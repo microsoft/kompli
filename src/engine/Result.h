@@ -4,6 +4,7 @@
 #ifndef KOMPLI_RESULT_H
 #define KOMPLI_RESULT_H
 
+#include "Optional.h"
 #include "TypeTraits.h"
 
 #include <cstddef>
@@ -320,6 +321,94 @@ private:
     }
 };
 
+template <>
+class Result<void>
+{
+public:
+    static Result Success() noexcept
+    {
+        return Result();
+    }
+
+    Result(const Kompli::Error& error)
+        : mError(error)
+    {
+    }
+
+    Result(Kompli::Error&& error) noexcept
+        : mError(std::move(error))
+    {
+    }
+
+    Result(const Result&) = default;
+    Result& operator=(const Result&) = default;
+
+    Result(Result&& other) noexcept
+        : mError(std::move(other.mError)),
+          mMovedFrom(other.mMovedFrom)
+    {
+        other.mMovedFrom = true;
+    }
+
+    Result& operator=(Result&& other) noexcept
+    {
+        if (this != &other)
+        {
+            mError = std::move(other.mError);
+            mMovedFrom = other.mMovedFrom;
+            other.mMovedFrom = true;
+        }
+        return *this;
+    }
+
+    bool HasValue() const noexcept
+    {
+        return !mMovedFrom && !mError.HasValue();
+    }
+
+    explicit operator bool() const noexcept
+    {
+        return HasValue();
+    }
+
+    const Kompli::Error& Error() const&
+    {
+        CheckError();
+        return mError.Value();
+    }
+
+    const Kompli::Error& Error() const&& = delete;
+
+    Kompli::Error& Error() &
+    {
+        CheckError();
+        return mError.Value();
+    }
+
+    Kompli::Error Error() &&
+    {
+        CheckError();
+        return std::move(mError).Value();
+    }
+
+private:
+    Result() noexcept = default;
+
+    void CheckError() const
+    {
+        if (mMovedFrom)
+        {
+            throw std::logic_error("Result: use after move");
+        }
+        if (HasValue())
+        {
+            throw std::logic_error("Result: unchecked access to Error");
+        }
+    }
+
+    Optional<Kompli::Error> mError;
+    bool mMovedFrom = false;
+};
 } // namespace Kompli
 
 #endif // KOMPLI_RESULT_H

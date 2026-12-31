@@ -78,6 +78,12 @@ FaultOutcome RunUnderFault(Operation operation)
     return outcome;
 }
 
+static_assert(std::is_nothrow_constructible<Error, int>::value, "code-only Error is nonthrowing");
+static_assert(std::is_nothrow_constructible<Result<void>, Error&&>::value, "rvalue Error is nonthrowing");
+static_assert(std::is_nothrow_move_constructible<Result<void>>::value, "move construction is nonthrowing");
+static_assert(std::is_nothrow_move_assignable<Result<void>>::value, "move assignment is nonthrowing");
+static_assert(noexcept(Result<void>::Success()), "success construction is nonthrowing");
+
 // `-Wl,--wrap=_Znwm` only rewrites undefined references resolved among this
 // executable's own linked objects. At -O2/-O3 (unsanitized GCC Release),
 // `_GLIBCXX_ASSERTIONS` is off (only auto-enabled when `__OPTIMIZE__` is
@@ -143,6 +149,175 @@ void operator delete[](void* ptr) noexcept
 {
     std::free(ptr);
 }
+
+TEST(ResultAllocationTest, FailureCopyAssignmentKeepsSuccessfulDestination)
+{
+    Result<void> source = Error(std::string(256, char(115)), 41);
+    Result<void> destination = Result<void>::Success();
+    bool caught = false;
+    std::size_t attempts = 0;
+    {
+        AllocationProbe probe(true);
+        try
+        {
+            destination = source;
+        }
+        catch (const std::bad_alloc&)
+        {
+            caught = true;
+        }
+        attempts = probe.Attempts();
+    }
+    EXPECT_TRUE(caught);
+    EXPECT_EQ(1u, attempts);
+    EXPECT_TRUE(destination.HasValue());
+    ASSERT_FALSE(source.HasValue());
+    EXPECT_EQ(41, source.Error().code);
+    EXPECT_EQ(std::string(256, char(115)), source.Error().message);
+}
+
+TEST(ResultAllocationTest, FailureCopyAssignmentKeepsFailedDestination)
+{
+    Result<void> source = Error(std::string(256, char(115)), 41);
+    Result<void> destination = Error(std::string(256, char(100)), 27);
+    bool caught = false;
+    std::size_t attempts = 0;
+    {
+        AllocationProbe probe(true);
+        try
+        {
+            destination = source;
+        }
+        catch (const std::bad_alloc&)
+        {
+            caught = true;
+        }
+        attempts = probe.Attempts();
+    }
+    EXPECT_TRUE(caught);
+    EXPECT_EQ(1u, attempts);
+    ASSERT_FALSE(destination.HasValue());
+    EXPECT_EQ(27, destination.Error().code);
+    EXPECT_EQ(std::string(256, char(100)), destination.Error().message);
+    ASSERT_FALSE(source.HasValue());
+    EXPECT_EQ(41, source.Error().code);
+    EXPECT_EQ(std::string(256, char(115)), source.Error().message);
+}
+
+TEST(ResultAllocationTest, SelfAssignmentDoesNotCopyUnderFault)
+{
+    Result<void> failure = Error(std::string(256, char(115)), 41);
+    Result<void> success = Result<void>::Success();
+    bool caught = false;
+    std::size_t attempts = 0;
+    {
+        AllocationProbe probe(true);
+        try
+        {
+            Result<void>& failureAlias = failure;
+            Result<void>& successAlias = success;
+            failure = failureAlias;
+            success = successAlias;
+        }
+        catch (const std::bad_alloc&)
+        {
+            caught = true;
+        }
+        attempts = probe.Attempts();
+    }
+    EXPECT_FALSE(caught);
+    EXPECT_EQ(0u, attempts);
+    EXPECT_FALSE(failure.HasValue());
+    EXPECT_EQ(41, failure.Error().code);
+    EXPECT_EQ(std::string(256, char(115)), failure.Error().message);
+    EXPECT_TRUE(success.HasValue());
+}
+
+TEST(ResultAllocationTest, StringCopyErrorAndResultConstructionPropagateBadAlloc)
+{
+    std::string message(256, char(115));
+    Error source(message, 41);
+    bool errorCaught = false;
+    std::size_t errorAttempts = 0;
+    {
+        AllocationProbe probe(true);
+        try
+        {
+            Error copied(source);
+            (void)copied;
+        }
+        catch (const std::bad_alloc&)
+        {
+            errorCaught = true;
+        }
+        errorAttempts = probe.Attempts();
+    }
+    bool resultCaught = false;
+    std::size_t resultAttempts = 0;
+    {
+        AllocationProbe probe(true);
+        try
+        {
+            Result<void> copied(source);
+            (void)copied;
+        }
+        catch (const std::bad_alloc&)
+        {
+            resultCaught = true;
+        }
+        resultAttempts = probe.Attempts();
+    }
+    EXPECT_TRUE(errorCaught);
+    EXPECT_EQ(1u, errorAttempts);
+    EXPECT_TRUE(resultCaught);
+    EXPECT_EQ(1u, resultAttempts);
+    EXPECT_EQ(41, source.code);
+    EXPECT_EQ(message, source.message);
+}
+
+TEST(ResultAllocationTest, CodeOnlyErrorAndResultSuccessAndMovesNeverAllocate)
+{
+    Result<void> destination = Result<void>::Success();
+    std::size_t attempts = 0;
+    bool allStatesCorrect = false;
+    {
+        // If any operation allocates, the wrapper faults before it can return.
+        AllocationProbe probe(true);
+        Error codeOnly(17);
+        Result<void> failed(std::move(codeOnly));
+        Result<void> success = Result<void>::Success();
+        Result<void> moved(std::move(failed));
+        destination = std::move(moved);
+        allStatesCorrect = !destination.HasValue() && (17 == destination.Error().code) && destination.Error().message.empty() && success.HasValue();
+        attempts = probe.Attempts();
+    }
+    EXPECT_EQ(0u, attempts);
+    EXPECT_TRUE(allStatesCorrect);
+}
+
+TEST(ResultAllocationTest, VoidCopyAssignmentReinitializesMovedFromDestinationWithoutAllocating)
+{
+    Result<void> destination = Error(std::string(256, char(100)), 27);
+    Result<void> moved(std::move(destination));
+    ASSERT_EQ(27, moved.Error().code);
+
+    const Result<void> success = Result<void>::Success();
+    FaultOutcome outcome = RunUnderFault([&]() { destination = success; });
+    EXPECT_FALSE(outcome.caught);
+    EXPECT_EQ(0u, outcome.attempts);
+    EXPECT_TRUE(destination.HasValue());
+
+    moved = std::move(destination);
+    ASSERT_TRUE(moved.HasValue());
+    const Result<void> failure = Error(41);
+    outcome = RunUnderFault([&]() { destination = failure; });
+    EXPECT_FALSE(outcome.caught);
+    EXPECT_EQ(0u, outcome.attempts);
+    EXPECT_FALSE(destination.HasValue());
+    EXPECT_EQ(41, destination.Error().code);
+}
+
+// Construct-then-commit for Result<std::string> and Optional<std::string>.
 
 TEST(ResultAllocationTest, StringCopyAssignmentKeepsValueDestinationWhenValueSourceCopyFails)
 {

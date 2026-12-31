@@ -16,6 +16,7 @@ set(wrapper_compile_flags
     "-DCMAKE_CXX_EXTENSIONS:BOOL=OFF"
 )
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(variant_compile_case_source "${CMAKE_CURRENT_SOURCE_DIR}/VariantCompileCase.cpp")
 set(optional_compile_case_dir "${CMAKE_CURRENT_SOURCE_DIR}/compile")
 set(optional_control_source "${optional_compile_case_dir}/OptionalControl.cpp")
 set(optional_rejects_copy_of_move_only_source "${optional_compile_case_dir}/OptionalRejectsCopyOfMoveOnly.cpp")
@@ -32,6 +33,11 @@ set(optional_rejects_const_rvalue_arrow_access_source "${optional_compile_case_d
 # checks, so a missing/renamed case is a path that doesn't exist rather than
 # a silently-skipped preprocessor branch.
 set(result_compile_case_dir "${CMAKE_CURRENT_SOURCE_DIR}/compile")
+set(result_void_control_source "${result_compile_case_dir}/ResultVoidControl.cpp")
+set(result_void_rejects_value_access_source "${result_compile_case_dir}/ResultVoidRejectsValueAccess.cpp")
+set(result_void_rejects_default_construction_source "${result_compile_case_dir}/ResultVoidRejectsDefaultConstruction.cpp")
+set(result_void_rejects_empty_brace_return_source "${result_compile_case_dir}/ResultVoidRejectsEmptyBraceReturn.cpp")
+set(result_void_rejects_const_rvalue_error_access_source "${result_compile_case_dir}/ResultVoidRejectsConstRvalueErrorAccess.cpp")
 set(result_control_source "${result_compile_case_dir}/ResultControl.cpp")
 set(result_rejects_copy_of_move_only_source "${result_compile_case_dir}/ResultRejectsCopyOfMoveOnly.cpp")
 set(result_rejects_assignment_of_move_only_source "${result_compile_case_dir}/ResultRejectsAssignmentOfMoveOnly.cpp")
@@ -45,6 +51,13 @@ set(result_rejects_const_rvalue_value_access_source "${result_compile_case_dir}/
 set(result_rejects_const_rvalue_error_access_source "${result_compile_case_dir}/ResultRejectsConstRvalueErrorAccess.cpp")
 set(result_rejects_const_rvalue_arrow_access_source "${result_compile_case_dir}/ResultRejectsConstRvalueArrowAccess.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${variant_compile_case_source}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../Variant.hpp"
+    "${result_void_control_source}"
+    "${result_void_rejects_value_access_source}"
+    "${result_void_rejects_default_construction_source}"
+    "${result_void_rejects_empty_brace_return_source}"
+    "${result_void_rejects_const_rvalue_error_access_source}"
     "${optional_control_source}"
     "${optional_rejects_copy_of_move_only_source}"
     "${optional_rejects_assignment_of_move_only_source}"
@@ -115,6 +128,46 @@ function(check_wrapper_compile_case subject source case_number case_name diagnos
     require_compile_diagnostic("${subject}" "${case_name}" "${diagnostic}")
     message(STATUS "${subject} C++11 negative compile ${case_name}: rejected as expected")
 endfunction()
+
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 0 "control" "")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 1 "empty list" "Variant requires at least one alternative")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 2 "cv duplicate" "Variant alternatives must be distinct, ignoring cv")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 3 "rvalue reference" "Variant cannot hold rvalue references")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 4 "void" "Variant cannot hold void")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 5 "throwing move" "Variant requires nonthrowing move constructors")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 6 "deleted move assignment" "Variant requires nonthrowing move assignment")
+# In C++11, is_nothrow_move_constructible is already false for a throwing
+# destructor, even when its move constructor is explicitly noexcept.
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 7 "throwing destructor" "Variant requires nonthrowing move constructors")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 8 "unlisted Is" "Variant query requires a listed alternative")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 9 "cv-mismatched Is" "Variant query requires the exact listed cv-qualified type")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 10 "unlisted As" "Variant query requires a listed alternative")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 11 "cv-mismatched As" "Variant query requires the exact listed cv-qualified type")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 12 "temporary reference binding" "Variant rejects temporary reference binding")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 13 "const rvalue reference binding" "Variant rejects const rvalue reference binding")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 14 "const to mutable reference binding" "Variant rejects const to mutable reference binding")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 15 "numeric reference conversion" "Variant rejects numeric reference conversion")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 16 "derived reference conversion" "Variant rejects derived reference conversion")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 17 "unlisted reference Get" "Variant query requires a listed alternative")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 18 "cv-mismatched reference Get" "Variant query requires the exact listed cv-qualified type")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 19 "unlisted reference Is" "Variant query requires a listed alternative")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 20 "unlisted reference As" "Variant query requires a listed alternative")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 21 "cv-mismatched reference Is" "Variant query requires the exact listed cv-qualified type")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 22 "cv-mismatched reference As" "Variant query requires the exact listed cv-qualified type")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 23 "unlisted value Get" "Variant query requires a listed alternative")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 24 "cv-mismatched value Get" "Variant query requires the exact listed cv-qualified type")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 25 "non-exhaustive Visit" "Variant visitor must handle every alternative with the declared return type")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 26 "inconsistent Visit result" "Variant visitor must handle every alternative with the declared return type")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 27 "throwing move assignment" "Variant requires nonthrowing move assignment")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 28 "const rvalue Get" "call to deleted member function|use of deleted function")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 29 "const rvalue As" "call to deleted function|use of deleted function")
+check_wrapper_compile_case(Variant "${variant_compile_case_source}" 30 "temporary reference Visit" "call to deleted member function|use of deleted function")
+
+check_wrapper_compile_case(ResultVoid "${result_void_control_source}" 0 "control" "")
+check_wrapper_compile_case(ResultVoid "${result_void_rejects_value_access_source}" 4 "void Value access" "no member named 'Value'|no member named ‘Value’")
+check_wrapper_compile_case(ResultVoid "${result_void_rejects_default_construction_source}" 7 "void default construction" "calling a private constructor|is private within this context")
+check_wrapper_compile_case(ResultVoid "${result_void_rejects_empty_brace_return_source}" 8 "void empty-brace return" "calling a private constructor|is private within this context")
+check_wrapper_compile_case(ResultVoid "${result_void_rejects_const_rvalue_error_access_source}" 15 "const rvalue Error access" "call to deleted member function|use of deleted function")
 
 check_wrapper_compile_case(Optional "${optional_control_source}" 0 "control" "")
 check_wrapper_compile_case(Optional "${optional_rejects_copy_of_move_only_source}" 1 "move-only copy construction" "call to implicitly-deleted copy constructor of 'Optional<|Kompli::Optional<T>::Optional(const Kompli::Optional<T>&)")
@@ -227,6 +280,7 @@ add_executable(kompli-engine-tests
     StringToolsTest.cpp
     TemporaryDirectoryTest.cpp
     UsersIteratorTest.cpp
+    VariantTest.cpp
     ${PROCEDURES}
 )
 # for ProcedureMap.h
